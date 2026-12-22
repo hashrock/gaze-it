@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/src/style.css" />
     <script type="module" src="/src/main.ts"></script>
   </head>
-  <body data-view="saliency">
+  <body>
     <main id="workspace">
       <div id="empty">
         <p>UI のスクリーンショットをドロップ、または貼り付け</p>
@@ -20,7 +20,7 @@
       <div id="stage" hidden>
         <img id="screenshot" alt="解析中の画像" draggable="false" />
         <canvas id="heat"></canvas>
-        <svg id="marks" aria-hidden="true"></svg>
+        <div id="tour" aria-hidden="true"></div>
       </div>
       <p id="message" role="status"></p>
     </main>
@@ -32,53 +32,22 @@
       </header>
 
       <section>
-        <fieldset class="segments" id="views">
-          <legend class="visually-hidden">表示</legend>
-          <label><input type="radio" name="view" value="saliency" checked />注目度</label>
-          <label><input type="radio" name="view" value="path" />経路</label>
-          <label><input type="radio" name="view" value="density" />集計</label>
-        </fieldset>
-        <fieldset class="segments minor" data-for="saliency">
+        <fieldset class="segments">
           <legend class="visually-hidden">注目度の内訳</legend>
           <label><input type="radio" name="layer" value="total" checked />総合</label>
           <label><input type="radio" name="layer" value="intensity" />輝度</label>
           <label><input type="radio" name="layer" value="color" />色</label>
           <label><input type="radio" name="layer" value="orientation" />方向</label>
         </fieldset>
-        <label class="field" data-for="saliency density">
+        <label class="field">
           重ねる濃さ<input type="range" id="opacity" min="0" max="1" step="0.05" value="0.75" />
         </label>
-        <label class="field" data-for="path">
-          試行<input type="number" id="trial" min="1" value="1" />
-        </label>
       </section>
 
-      <section id="target">
-        <h2>目的領域</h2>
-        <p id="target-hint" class="quiet">画像の上をドラッグして囲む</p>
-        <div id="report" hidden></div>
+      <section>
+        <div class="field">視線の動き<button type="button" id="play">再生</button></div>
+        <p class="quiet">目立つ順の一例です。実際の視線ではありません。</p>
       </section>
-
-      <details>
-        <summary>条件</summary>
-        <label class="field">
-          見える範囲<input type="range" id="visibleRange" min="0.05" max="0.6" step="0.05" value="0.2" />
-        </label>
-        <label class="field">
-          再注視抑制<input type="range" id="revisitInhibition" min="0" max="1" step="0.1" value="1" />
-        </label>
-        <label class="field">
-          注視回数<input type="number" id="fixations" min="1" max="30" value="15" />
-        </label>
-        <label class="field">
-          試行の数<input type="number" id="trials" min="1" max="1000" value="500" />
-        </label>
-        <label class="field">
-          乱数シード<input type="number" id="seed" min="0" max="999999" value="1" />
-        </label>
-      </details>
-
-      <footer class="quiet">推定です。視線の実測ではありません。</footer>
     </aside>
     <input type="file" id="file" accept="image/*" hidden />
   </body>

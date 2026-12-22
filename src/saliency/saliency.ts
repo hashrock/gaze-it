@@ -25,8 +25,8 @@ const MAP_LEVEL = 4
 /** 解析する画像の縦横はこの倍数にする。地図の 1 マスが画像を余りなく覆う。 */
 export const CELL_SIZE = 2 ** MAP_LEVEL
 
-/** 原論文が「かろうじて見える」とするコントラスト 1% */
-const IMPERCEPTIBLE = 0.01
+/** 計算誤差やわずかな濃淡を拾わないための仮の値。論文に根拠はない */
+const NEGLIGIBLE_CONTRAST = 0.01
 
 function earlyFeatures({ width, height, data }: RgbaImage) {
   const intensity = createPlane(width, height)
@@ -70,7 +70,7 @@ function centerSurround(pyramid: Plane[]): Plane {
       const center = pyramid[c]
       const surround = enlarge(pyramid[c + offset], 2 ** offset, center.width, center.height)
       const contrast = mapPlanes([center, surround], (a, b) => Math.abs(a - b))
-      return reduceToMapLevel(promoteUniquePeaks(contrast, IMPERCEPTIBLE), c)
+      return reduceToMapLevel(promoteUniquePeaks(contrast, NEGLIGIBLE_CONTRAST), c)
     }),
   )
   return sum(contrasts)

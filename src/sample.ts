@@ -1,15 +1,5 @@
-import type { Rect } from './gaze/measure'
-
 const WIDTH = 1440
 const HEIGHT = 900
-const SAVE_BUTTON = { x: 1188, y: 800, width: 132, height: 44 }
-
-export const SAMPLE_TARGET: Rect = {
-  x: (SAVE_BUTTON.x - 8) / WIDTH,
-  y: (SAVE_BUTTON.y - 8) / HEIGHT,
-  width: (SAVE_BUTTON.width + 16) / WIDTH,
-  height: (SAVE_BUTTON.height + 16) / HEIGHT,
-}
 
 /** 架空の設定画面 */
 export function drawSample(): Promise<Blob> {
@@ -74,7 +64,7 @@ export function drawSample(): Promise<Blob> {
 
   box(1040, 800, 132, 44, '#fff', '#c9ced6')
   text('キャンセル', 1066, 828)
-  box(SAVE_BUTTON.x, SAVE_BUTTON.y, SAVE_BUTTON.width, SAVE_BUTTON.height, '#2b6cb0')
+  box(1188, 800, 132, 44, '#2b6cb0')
   text('保存', 1238, 828, 16, '#fff', 600)
   return canvas.convertToBlob()
 }

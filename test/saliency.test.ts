@@ -1,14 +1,9 @@
-import { describe, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import type { Plane } from '../src/saliency/plane'
 import { CELL_SIZE, computeSaliency, type RgbaImage } from '../src/saliency/saliency'
 import { COLUMNS, eachCell, fillBox, fillDot, ROWS, solid, SPACING, type Rgb } from './stimuli'
 
 const GRAY: Rgb = [128, 128, 128]
-const ODD_POSITIONS = [
-  [0, 0],
-  [5, 2],
-  [7, 5],
-]
 
 function dots(oddColumn: number, oddRow: number): RgbaImage {
   const image = solid(GRAY)
@@ -34,13 +29,12 @@ function mostSalientCell(map: Plane): number[] {
   return [i % map.width, Math.floor(i / map.width)].map((v) => Math.floor((v * CELL_SIZE) / SPACING))
 }
 
-describe('仲間外れが最も目立つ', () => {
-  test.each(ODD_POSITIONS)('緑の点の中の赤い点 (%i, %i)', (column, row) => {
-    expect(mostSalientCell(computeSaliency(dots(column, row)).total)).toEqual([column, row])
-  })
-
-  test.each(ODD_POSITIONS)('縦線の中の横線 (%i, %i)', (column, row) => {
-    expect(mostSalientCell(computeSaliency(bars(column, row)).total)).toEqual([column, row])
+test.each([
+  ['緑の点の中の赤い点', dots],
+  ['縦線の中の横線', bars],
+])('%s は、どこに置いても最も目立つ', { timeout: 60_000 }, (_, draw) => {
+  eachCell((_x, _y, column, row) => {
+    expect(mostSalientCell(computeSaliency(draw(column, row)).total)).toEqual([column, row])
   })
 })
 
