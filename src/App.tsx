@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { About } from './About'
+import { Guide } from './Guide'
 import { drawSample } from './sample'
 import { goalOutlook, type Area, type GoalOutlook } from './saliency/goalOutlook'
 import { visitOrder } from './saliency/strongestPlaces'
@@ -126,6 +127,7 @@ export function App() {
                 <X />
               </Button>
             )}
+            {outlook && <Guide />}
           </>
         ) : (
           <>
