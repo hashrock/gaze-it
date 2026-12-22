@@ -2,8 +2,10 @@ import { analyze } from './analyze'
 import { drawHeat } from './heat'
 import { toAnalysisImage } from './image'
 import { drawSample } from './sample'
-import type { Feature, SaliencyMaps } from './saliency/saliency'
+import type { SaliencyMaps } from './saliency/saliency'
+import { favorTopLeft } from './saliency/topLeft'
 import { visitOrder } from './saliency/visitOrder'
+import type { Plane } from './saliency/plane'
 import { Tour } from './tour'
 
 const element = <T extends Element>(selector: string) => document.querySelector<T>(selector)!
@@ -21,7 +23,8 @@ const tour = new Tour(element('#tour'), () => {
   playButton.textContent = tour.playing ? '停止' : '再生'
 })
 
-let maps: SaliencyMaps | null = null
+type Layers = Record<string, Plane>
+let layers: Layers | null = null
 let lastRequested = 0
 let shown = 0
 
@@ -42,7 +45,7 @@ async function loadImage(blob: Blob) {
   shown = request
   URL.revokeObjectURL(screenshot.src)
   screenshot.src = url
-  maps = null
+  layers = null
   tour.clear()
   playButton.disabled = true
   element<HTMLElement>('#empty').hidden = true
@@ -54,9 +57,27 @@ async function loadImage(blob: Blob) {
 
   const result = await analyze(toAnalysisImage(image, image.naturalWidth, image.naturalHeight))
   if (request !== shown) return
-  maps = result
+  layers = toLayers(result)
   renderHeat()
-  const stops = visitOrder(maps.total)
+  showTour()
+}
+
+const toLayers = ({ total, features }: SaliencyMaps): Layers => ({
+  total,
+  ...features,
+  topLeft: favorTopLeft(total),
+})
+
+const selectedLayer = () => element<HTMLInputElement>('[name="layer"]:checked').value
+
+/** 内訳を見ている間も、巡る順は総合のまま。左上の偏りだけは順番を変える。 */
+const tourLayer = () => (selectedLayer() === 'topLeft' ? 'topLeft' : 'total')
+let shownTour = 'total'
+
+function showTour() {
+  if (!layers) return
+  shownTour = tourLayer()
+  const stops = visitOrder(layers[shownTour])
   playButton.disabled = stops.length < 2
   message.textContent = stops.length > 0 ? '' : '目立つ場所が見つからない画像です'
   tour.show(stops, !reducedMotion.matches)
@@ -74,11 +95,9 @@ function fitStage(width: number, height: number) {
 }
 
 function renderHeat() {
-  heat.hidden = !maps
+  heat.hidden = !layers
   heat.style.opacity = opacityInput.value
-  if (!maps) return
-  const layer = element<HTMLInputElement>('[name="layer"]:checked').value as Feature | 'total'
-  drawHeat(heat, layer === 'total' ? maps.total : maps.features[layer])
+  if (layers) drawHeat(heat, layers[selectedLayer()])
 }
 
 document.addEventListener('click', async (event) => {
@@ -113,6 +132,9 @@ window.addEventListener('drop', (event) => {
 for (const input of document.querySelectorAll('[name="layer"], #opacity')) {
   input.addEventListener('input', renderHeat)
 }
+document.addEventListener('change', (event) => {
+  if ((event.target as Element).matches('[name="layer"]') && tourLayer() !== shownTour) showTour()
+})
 new ResizeObserver(() => {
   if (!stage.hidden) fitStage(screenshot.naturalWidth, screenshot.naturalHeight)
 }).observe(workspace)

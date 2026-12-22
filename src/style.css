@@ -205,6 +205,33 @@ body:has(> #panel[hidden]) {
   pointer-events: none;
 }
 
+#basis {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+#basis p {
+  margin: 0;
+}
+
+#basis cite {
+  font-size: 12px;
+  font-style: normal;
+}
+
+#basis a {
+  color: inherit;
+}
+
+body:has([value='total']:checked) [data-layer]:not([data-layer='total']),
+body:has([value='intensity']:checked) [data-layer]:not([data-layer='intensity']),
+body:has([value='color']:checked) [data-layer]:not([data-layer='color']),
+body:has([value='orientation']:checked) [data-layer]:not([data-layer='orientation']),
+body:has([value='topLeft']:checked) [data-layer]:not([data-layer='topLeft']) {
+  display: none;
+}
+
 @media (max-width: 720px) {
   body {
     grid-template: 55dvh auto / 1fr;
