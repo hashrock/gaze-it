@@ -28,6 +28,18 @@ func samePoints(t *testing.T, name string, got []point, want []expectedPoint) {
 	}
 }
 
+func samePlane(t *testing.T, name string, got plane, want []float64) {
+	t.Helper()
+	if len(got.data) != len(want) {
+		t.Fatalf("%s: %d マス、期待は %d マス", name, len(got.data), len(want))
+	}
+	for i, v := range got.data {
+		if math.Abs(float64(v)-want[i]) > 1e-5 {
+			t.Fatalf("%s のマス %d: %v、期待は %v", name, i, v, want[i])
+		}
+	}
+}
+
 // 期待値は TypeScript 版が作る(test/cliAgreement.test.ts)。
 func Testブラウザとおなじ結果を出す(t *testing.T) {
 	file, err := os.Open("testdata/screen-640x400.rgb.gz")
@@ -45,6 +57,7 @@ func Testブラウザとおなじ結果を出す(t *testing.T) {
 	}
 	var want struct {
 		Attention  []float64
+		Salience   []float64
 		VisitOrder []expectedPoint
 		Goals      []struct {
 			Name    string
@@ -63,15 +76,10 @@ func Testブラウザとおなじ結果を出す(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	attention := estimateAttention(rgbImage{640, 400, rgb})
-	if len(attention.data) != len(want.Attention) {
-		t.Fatalf("マスの数が違う: %d", len(attention.data))
-	}
-	for i, v := range attention.data {
-		if math.Abs(float64(v)-want.Attention[i]) > 1e-5 {
-			t.Fatalf("マス %d: %v、期待は %v", i, v, want.Attention[i])
-		}
-	}
+	img := rgbImage{640, 400, rgb}
+	attention := estimateAttention(img)
+	samePlane(t, "見られやすさ", attention, want.Attention)
+	samePlane(t, "目立ち方", estimateSalience(img), want.Salience)
 	samePoints(t, "visitOrder", visitOrder(attention), want.VisitOrder)
 	for _, g := range want.Goals {
 		got, ok := goalOutlook(attention, area{g.Area.Left, g.Area.Top, g.Area.Right, g.Area.Bottom})
@@ -149,9 +157,31 @@ func Test間違った指定はエラーにする(t *testing.T) {
 		{path, "--goal", "保存=1,2,3"},
 		{path, "--goal", "保存=1,2,0,4"},
 		{path, "--goal", "画像の外=2000,100,50,50"},
+		{"budget", path},
+		{"budget", path, "--region", "0,0,100,100"},
+		{"budget", path, "--region", "画像の外=2000,100,50,50"},
 	} {
 		if err := run(args, io.Discard); err == nil {
 			t.Errorf("エラーにならない: %q", args)
 		}
+	}
+}
+
+func Test刺激を役割ごとに分け重なりは後の役割に入れる(t *testing.T) {
+	salience := newPlane(4, 1)
+	copy(salience.data, []float32{1, 1, 2, 4})
+	roles, unassigned, ok := divideBudget(salience, []region{
+		{"作品", area{0, 0, 0.75, 1}},
+		{"操作", area{0.5, 0, 0.75, 1}},
+		{"作品", area{0.875, 0, 1, 1}},
+	})
+	if !ok || len(roles) != 2 {
+		t.Fatalf("役割が 2 つにまとまらない: %+v", roles)
+	}
+	if roles[0] != (rolePortion{"作品", portion{0.5, 0.625}}) || roles[1] != (rolePortion{"操作", portion{0.25, 0.25}}) || unassigned != (portion{0.25, 0.125}) {
+		t.Errorf("内訳が違う: %+v 役割なし %+v", roles, unassigned)
+	}
+	if _, _, ok := divideBudget(newPlane(4, 1), nil); ok {
+		t.Error("刺激のない画面で内訳を出した")
 	}
 }

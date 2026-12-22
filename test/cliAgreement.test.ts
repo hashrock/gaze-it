@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib'
 import { expect, test } from 'vitest'
 import { estimateAttention } from '../src/saliency/attention'
 import { goalOutlook } from '../src/saliency/goalOutlook'
+import { computeSaliency } from '../src/saliency/saliency'
 import { visitOrder } from '../src/saliency/strongestPlaces'
 
 const TESTDATA = new URL('../cli/gaze-it/testdata/', import.meta.url)
@@ -19,6 +20,7 @@ test('CLI(Go)と同じ画像から、同じ結果を出す', async () => {
   const attention = estimateAttention(image)
   const expected = {
     attention: [...attention.data].map((v) => Number(v.toFixed(6))),
+    salience: [...computeSaliency(image).total.data].map((v) => Number(v.toFixed(6))),
     visitOrder: visitOrder(attention),
     goals: Object.entries(GOALS).map(([name, area]) => ({ name, area, outlook: goalOutlook(attention, area) })),
   }

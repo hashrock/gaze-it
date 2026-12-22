@@ -3,7 +3,6 @@ package main
 
 import (
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,6 +17,7 @@ import (
 var skill string
 
 const usage = `使い方: gaze-it <画像> [--goal 名前=x,y,幅,高さ]... [--json] [--out 重ねた画像.png]
+        gaze-it budget <画像> --region 役割=x,y,幅,高さ...   画面の刺激の内訳(詳しくは gaze-it budget -h)
 
   --goal   見てほしい場所。画像の画素で指定する。何度でも書ける。名前は省ける
   --json   結果を JSON で出す
@@ -32,19 +32,20 @@ type box struct {
 	Height float64 `json:"height"`
 }
 
-type goal struct {
+// namedBox は「名前=x,y,幅,高さ」。名前がなければ空。
+type namedBox struct {
 	name string
 	box  box
 }
 
-type goals []goal
+type namedBoxes []namedBox
 
-func (g *goals) String() string { return "" }
+func (n *namedBoxes) String() string { return "" }
 
-func (g *goals) Set(text string) error {
+func (n *namedBoxes) Set(text string) error {
 	name, numbers, named := strings.Cut(text, "=")
 	if !named {
-		name, numbers = fmt.Sprintf("ゴール%d", len(*g)+1), text
+		name, numbers = "", text
 	}
 	parts := strings.Split(numbers, ",")
 	if len(parts) != 4 {
@@ -52,17 +53,45 @@ func (g *goals) Set(text string) error {
 	}
 	var v [4]float64
 	for i, part := range parts {
-		n, err := strconv.ParseFloat(strings.TrimSpace(part), 64)
-		if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+		number, err := strconv.ParseFloat(strings.TrimSpace(part), 64)
+		if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
 			return fmt.Errorf("数ではありません: %q", part)
 		}
-		v[i] = n
+		v[i] = number
 	}
 	if v[2] <= 0 || v[3] <= 0 {
 		return errors.New("幅と高さは 0 より大きくしてください")
 	}
-	*g = append(*g, goal{name, box{v[0], v[1], v[2], v[3]}})
+	*n = append(*n, namedBox{name, box{v[0], v[1], v[2], v[3]}})
 	return nil
+}
+
+// within は、画像からはみ出た分を切り落とす。
+func (n namedBox) within(width, height int) (area, error) {
+	a := area{
+		left:   math.Max(0, n.box.X/float64(width)),
+		top:    math.Max(0, n.box.Y/float64(height)),
+		right:  math.Min(1, (n.box.X+n.box.Width)/float64(width)),
+		bottom: math.Min(1, (n.box.Y+n.box.Height)/float64(height)),
+	}
+	if a.left >= a.right || a.top >= a.bottom {
+		return area{}, fmt.Errorf("「%s」が画像(%d×%d)の外にあります。画素の倍率(devicePixelRatio)を確かめてください", n.name, width, height)
+	}
+	return a, nil
+}
+
+// parseAnywhere は、画像の後ろに書いたオプションも読む。
+func parseAnywhere(flags *flag.FlagSet, args []string) (paths []string, err error) {
+	flags.SetOutput(io.Discard)
+	for rest := args; ; rest = flags.Args()[1:] {
+		if err := flags.Parse(rest); err != nil {
+			return nil, err
+		}
+		if flags.NArg() == 0 {
+			return paths, nil
+		}
+		paths = append(paths, flags.Arg(0))
+	}
 }
 
 // spot は画像の画素での位置。
@@ -94,28 +123,22 @@ func main() {
 }
 
 func run(args []string, stdout io.Writer) error {
-	var wanted goals
+	if len(args) > 0 && args[0] == "budget" {
+		return runBudget(args[1:], stdout)
+	}
+	var wanted namedBoxes
 	flags := flag.NewFlagSet("gaze-it", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
 	flags.Var(&wanted, "goal", "")
 	asJSON := flags.Bool("json", false, "")
 	out := flags.String("out", "", "")
 	showSkill := flags.Bool("skill", false, "")
 
-	// 画像の後ろに書いたオプションも読む
-	var paths []string
-	for rest := args; ; {
-		if err := flags.Parse(rest); errors.Is(err, flag.ErrHelp) {
-			fmt.Fprint(stdout, usage)
-			return nil
-		} else if err != nil {
-			return fmt.Errorf("%w\n\n%s", err, usage)
-		}
-		if flags.NArg() == 0 {
-			break
-		}
-		paths = append(paths, flags.Arg(0))
-		rest = flags.Args()[1:]
+	paths, err := parseAnywhere(flags, args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprint(stdout, usage)
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("%w\n\n%s", err, usage)
 	}
 	if *showSkill {
 		fmt.Fprint(stdout, skill)
@@ -142,15 +165,13 @@ func run(args []string, stdout io.Writer) error {
 	result := report{Width: width, Height: height, VisitOrder: toSpots(visitOrder(attention)), Goals: []goalReport{}}
 	var areas []area
 	var allAhead []point
-	for _, g := range wanted {
-		a := area{
-			left:   math.Max(0, g.box.X/float64(width)),
-			top:    math.Max(0, g.box.Y/float64(height)),
-			right:  math.Min(1, (g.box.X+g.box.Width)/float64(width)),
-			bottom: math.Min(1, (g.box.Y+g.box.Height)/float64(height)),
+	for i, g := range wanted {
+		if g.name == "" {
+			g.name = fmt.Sprintf("ゴール%d", i+1)
 		}
-		if a.left >= a.right || a.top >= a.bottom {
-			return fmt.Errorf("「%s」が画像(%d×%d)の外にあります。画素の倍率(devicePixelRatio)を確かめてください", g.name, width, height)
+		a, err := g.within(width, height)
+		if err != nil {
+			return err
 		}
 		entry := goalReport{Name: g.name, Box: g.box, Ahead: []spot{}}
 		if found, ok := goalOutlook(attention, a); ok {
@@ -169,10 +190,7 @@ func run(args []string, stdout io.Writer) error {
 		}
 	}
 	if *asJSON {
-		encoder := json.NewEncoder(stdout)
-		encoder.SetEscapeHTML(false)
-		encoder.SetIndent("", "  ")
-		return encoder.Encode(result)
+		return writeJSON(stdout, result)
 	}
 	printReport(stdout, result)
 	return nil
