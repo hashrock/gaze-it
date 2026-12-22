@@ -12,7 +12,8 @@ export function About() {
       </PopoverTrigger>
       <PopoverContent align="end" className="gap-3 text-sm">
         <p className="font-medium">どのくらい当たる?</p>
-        <p>丸の場所がゴールより先に見られていたのは、約 4 回に 3 回でした。</p>
+        <p>「3 秒以内に見る人」は、平均するとよく合いますが、画面によって 20% ほどずれます。小さいものほど低く出ます。</p>
+        <p>丸の場所がゴールより先に見られていたのは、5 回に 4 回でした。</p>
         <p className="text-muted-foreground">
           目的なしに画面を眺めた人の記録で確かめました。何かを探しているときは、違うことがあります。
         </p>

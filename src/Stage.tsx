@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { drawHeat } from './heat'
-import type { Area } from './saliency/placesAhead'
+import type { Area } from './saliency/goalOutlook'
 import type { Plane } from './saliency/plane'
 import type { Point } from './saliency/strongestPlaces'
 import { Tour } from './Tour'

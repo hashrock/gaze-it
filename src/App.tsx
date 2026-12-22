@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { About } from './About'
 import { drawSample } from './sample'
-import { placesAhead, type Area } from './saliency/placesAhead'
+import { goalOutlook, type Area, type GoalOutlook } from './saliency/goalOutlook'
 import { visitOrder } from './saliency/strongestPlaces'
 import { Stage } from './Stage'
 import { useScreenshot } from './useScreenshot'
@@ -18,7 +18,7 @@ export function App() {
   const [dropping, setDropping] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const layers = screenshot?.layers ?? null
-  const ahead = useMemo(() => (layers && goal ? placesAhead(layers.attention, goal) : []), [layers, goal])
+  const outlook = useMemo(() => (layers && goal ? goalOutlook(layers.attention, goal) : null), [layers, goal])
   const tour = useMemo(() => (layers ? visitOrder(layers.attention) : []), [layers])
   const isAttention = view === 'attention'
 
@@ -85,7 +85,7 @@ export function App() {
             url={screenshot.url}
             heat={layers?.[view] ?? null}
             goal={isAttention ? goal : null}
-            ahead={isAttention ? (ahead ?? []) : []}
+            ahead={isAttention ? (outlook?.ahead ?? []) : []}
             tour={isAttention ? tour : []}
             onGoalDrawn={isAttention ? setGoal : undefined}
           />
@@ -120,7 +120,7 @@ export function App() {
         ) : isAttention ? (
           <>
             <Target />
-            {describeGoal(goal, ahead)}
+            {describeGoal(goal, outlook)}
             {goal && (
               <Button variant="ghost" size="icon-sm" aria-label="囲みを消す" onClick={() => setGoal(null)}>
                 <X />
@@ -149,9 +149,11 @@ export function App() {
   )
 }
 
-function describeGoal(goal: Area | null, ahead: ReturnType<typeof placesAhead>): string {
-  if (!goal) return '人が見そうな順の一例です。見つけてほしいもの(「保存」ボタンなど)を、ドラッグで囲んでください。'
-  if (!ahead) return '囲んだ場所に文字が見当たらないので、比べられません。'
-  if (ahead.length === 0) return 'はっきり先に目に入りそうな場所は見当たりません。'
-  return '丸の場所が、先に目に入りそうです。目的に関係ないものは、弱める候補です。'
+function describeGoal(goal: Area | null, outlook: GoalOutlook | null): string {
+  if (!goal) return '人が見そうな順の一例です。見つけてほしいもの(「保存」ボタンやリストなど)を、ドラッグで囲んでください。'
+  if (!outlook) return '囲んだ場所に文字が見当たらないので、推定できません。'
+  const { seenWithin3s, ahead } = outlook
+  const people = seenWithin3s < 0.1 ? '10% 未満' : `約 ${Math.round(seenWithin3s * 10) * 10}%`
+  const reach = `3 秒以内に見る人は、${people}です。`
+  return ahead.length === 0 ? reach : `${reach}丸の場所のほうが、先に目に入りそうです。`
 }
