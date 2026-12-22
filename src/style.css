@@ -1,0 +1,275 @@
+:root {
+  color-scheme: light dark;
+  --surface: light-dark(#ffffff, #191919);
+  --backdrop: light-dark(#eeeeec, #101010);
+  --line: light-dark(#dcdcda, #333333);
+  --text: light-dark(#191919, #efefef);
+  --quiet: light-dark(#666666, #9c9c9c);
+  --accent: light-dark(#257de0, #338ced);
+  font: 14px/1.5 system-ui, sans-serif;
+  color: var(--text);
+  background: var(--backdrop);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  height: 100dvh;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) 288px;
+}
+
+.quiet {
+  color: var(--quiet);
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+button,
+input[type='number'] {
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 12px;
+}
+
+button:hover {
+  border-color: var(--quiet);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input[type='range'] {
+  accent-color: var(--accent);
+  width: 140px;
+}
+
+input[type='number'] {
+  width: 88px;
+  padding: 3px 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+#workspace {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 24px;
+}
+
+#workspace.dropping {
+  outline: 2px solid var(--accent);
+  outline-offset: -8px;
+}
+
+#empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+
+#stage {
+  position: relative;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+#stage > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#message {
+  position: absolute;
+  bottom: 0;
+  margin: 0;
+  color: var(--quiet);
+}
+
+#panel {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+}
+
+body:has(> #panel[hidden]) {
+  grid-template-columns: 1fr;
+}
+
+#panel > section,
+#panel > details[open] {
+  display: grid;
+  gap: 12px;
+}
+
+#panel > footer {
+  margin-top: auto;
+}
+
+h2 {
+  margin: 0;
+  font-size: inherit;
+}
+
+summary {
+  cursor: pointer;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.segments {
+  display: flex;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--backdrop);
+}
+
+.segments label {
+  flex: 1;
+  text-align: center;
+  padding: 4px 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.segments label:has(:checked) {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.segments label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+
+.segments input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segments.minor {
+  background: none;
+  padding: 0;
+}
+
+.segments.minor label:not(:has(:checked)) {
+  color: var(--quiet);
+}
+
+body:not([data-view='saliency']) [data-for='saliency'],
+body[data-view='path'] [data-for~='density'],
+body:not([data-view='path']) [data-for='path'] {
+  display: none;
+}
+
+#report {
+  display: grid;
+  gap: 16px;
+}
+
+.headline {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.headline strong {
+  font-size: 32px;
+  line-height: 1;
+}
+
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 72px;
+  border-bottom: 1px solid var(--line);
+}
+
+.bars > div {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.bars > div::before {
+  content: '';
+  width: 100%;
+  height: calc(var(--share) * 100%);
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+}
+
+.bars > div:hover {
+  background: var(--backdrop);
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  margin: 0;
+}
+
+dd {
+  margin: 0;
+  text-align: right;
+}
+
+@media (max-width: 720px) {
+  body {
+    grid-template: 55dvh auto / 1fr;
+    height: auto;
+  }
+
+  #panel {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
