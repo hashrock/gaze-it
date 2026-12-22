@@ -3,6 +3,5 @@ import { estimateAttention } from './saliency/attention'
 import { computeSaliency, type RgbaImage } from './saliency/saliency'
 
 self.onmessage = ({ data }: MessageEvent<RgbaImage>) => {
-  const { total, features } = computeSaliency(data)
-  self.postMessage({ attention: estimateAttention(data), total, ...features } satisfies Layers)
+  self.postMessage({ attention: estimateAttention(data), total: computeSaliency(data).total } satisfies Layers)
 }
