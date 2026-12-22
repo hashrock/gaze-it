@@ -183,7 +183,7 @@ body:has(> #panel[hidden]) {
 }
 
 .segments label {
-  flex: 1;
+  flex: auto;
   text-align: center;
   padding: 4px 0;
   border-radius: 6px;
@@ -228,7 +228,8 @@ body:has([value='total']:checked) [data-layer]:not([data-layer='total']),
 body:has([value='intensity']:checked) [data-layer]:not([data-layer='intensity']),
 body:has([value='color']:checked) [data-layer]:not([data-layer='color']),
 body:has([value='orientation']:checked) [data-layer]:not([data-layer='orientation']),
-body:has([value='topLeft']:checked) [data-layer]:not([data-layer='topLeft']) {
+body:has([value='attention']:checked) [data-saliency],
+body:has([value='attention']:checked) [data-layer]:not([data-layer='attention']) {
   display: none;
 }
 

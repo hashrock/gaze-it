@@ -1,11 +1,8 @@
-import { analyze } from './analyze'
+import { analyze, type Layers } from './analyze'
 import { drawHeat } from './heat'
 import { toAnalysisImage } from './image'
 import { drawSample } from './sample'
-import type { SaliencyMaps } from './saliency/saliency'
-import { favorTopLeft } from './saliency/topLeft'
 import { visitOrder } from './saliency/visitOrder'
-import type { Plane } from './saliency/plane'
 import { Tour } from './tour'
 
 const element = <T extends Element>(selector: string) => document.querySelector<T>(selector)!
@@ -23,7 +20,6 @@ const tour = new Tour(element('#tour'), () => {
   playButton.textContent = tour.playing ? '停止' : '再生'
 })
 
-type Layers = Record<string, Plane>
 let layers: Layers | null = null
 let lastRequested = 0
 let shown = 0
@@ -57,22 +53,16 @@ async function loadImage(blob: Blob) {
 
   const result = await analyze(toAnalysisImage(image, image.naturalWidth, image.naturalHeight))
   if (request !== shown) return
-  layers = toLayers(result)
+  layers = result
   renderHeat()
   showTour()
 }
 
-const toLayers = ({ total, features }: SaliencyMaps): Layers => ({
-  total,
-  ...features,
-  topLeft: favorTopLeft(total),
-})
+const selectedLayer = () => element<HTMLInputElement>('[name="layer"]:checked').value as keyof Layers
 
-const selectedLayer = () => element<HTMLInputElement>('[name="layer"]:checked').value
-
-/** 内訳を見ている間も、巡る順は総合のまま。左上の偏りだけは順番を変える。 */
-const tourLayer = () => (selectedLayer() === 'topLeft' ? 'topLeft' : 'total')
-let shownTour = 'total'
+/** 輝度・色・方向は総合の内訳なので、巡る順は総合と同じにする。 */
+const tourLayer = () => (selectedLayer() === 'attention' ? 'attention' : 'total')
+let shownTour: keyof Layers = 'attention'
 
 function showTour() {
   if (!layers) return

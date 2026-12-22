@@ -34,20 +34,20 @@
       <section>
         <fieldset class="segments">
           <legend class="visually-hidden">注目度の内訳</legend>
-          <label><input type="radio" name="layer" value="total" checked />総合</label>
+          <label><input type="radio" name="layer" value="attention" checked />見られやすさ</label>
+          <label><input type="radio" name="layer" value="total" />総合</label>
           <label><input type="radio" name="layer" value="intensity" />輝度</label>
           <label><input type="radio" name="layer" value="color" />色</label>
           <label><input type="radio" name="layer" value="orientation" />方向</label>
-          <label><input type="radio" name="layer" value="topLeft" />左上</label>
         </fieldset>
         <div id="basis" class="quiet">
-          <p data-layer="total">明るさ・色・線の傾きが周りとどれだけ違うかを別々に調べ、同じ重みで合わせます。論文は、目立つ場所から順に注意が移るとするモデルを示しています。</p>
+          <p data-layer="attention">文字らしい場所ほど、また左上ほど見られやすいとした推定です。画面 1,980 枚を人が 7 秒ずつ眺めた実測データに合わせました。作業中の視線とは違うことがあります。</p>
+          <cite data-layer="attention">データ: <a href="https://doi.org/10.1145/3544548.3581096" target="_blank" rel="noreferrer">Jiang et al. (2023) UEyes: Understanding Visual Saliency across User Interface Types</a></cite>
+          <p data-layer="total">どこが目立つ見た目かです。明るさ・色・線の傾きが周りとどれだけ違うかを別々に調べ、同じ重みで合わせます。論文は、目立つ場所から順に注意が移るとするモデルを示しています。</p>
           <p data-layer="intensity">周りとの明るさの差です。論文は、中心と周囲の明暗の差に反応する神経細胞を手本に、細かい画像と粗くぼかした画像の差を取ります。</p>
           <p data-layer="color">周りとの色味の差です。論文は、赤と緑、青と黄を対にして捉える脳の仕組みを手本にします。一面同じ色の場所が目立たないよう、式の符号を一部変えています。</p>
           <p data-layer="orientation">周りとの線の傾きの差です。論文は、特定の傾きに反応する神経細胞を手本に、0°・45°・90°・135° の 4 方向を調べます。</p>
-          <p data-layer="topLeft">総合に、左上ほど見られやすい偏りを掛けた「見られやすさ」です。スマホ画面の実測で、視線の 43.3% が左上の 4 分の 1 に集まったことに合わせた仮の強さです。</p>
-          <cite data-layer="topLeft">参考: <a href="https://userinterfaces.aalto.fi/mobile-saliency/" target="_blank" rel="noreferrer">Leiva et al. (2020) Understanding Visual Saliency in Mobile User Interfaces</a></cite>
-          <cite>参考: <a href="https://doi.org/10.1109/34.730558" target="_blank" rel="noreferrer">Itti, Koch &amp; Niebur (1998) A Model of Saliency-Based Visual Attention for Rapid Scene Analysis</a></cite>
+          <cite data-saliency>参考: <a href="https://doi.org/10.1109/34.730558" target="_blank" rel="noreferrer">Itti, Koch &amp; Niebur (1998) A Model of Saliency-Based Visual Attention for Rapid Scene Analysis</a></cite>
         </div>
         <label class="field">
           重ねる濃さ<input type="range" id="opacity" min="0" max="1" step="0.05" value="0.75" />
@@ -56,7 +56,7 @@
 
       <section>
         <div class="field">視線の動き<button type="button" id="play">再生</button></div>
-        <p class="quiet">目立つ順の一例です。実際の視線ではありません。</p>
+        <p class="quiet">強い順に巡る一例です。実際の視線ではありません。</p>
       </section>
     </aside>
     <input type="file" id="file" accept="image/*" hidden />
