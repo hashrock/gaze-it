@@ -1,6 +1,8 @@
 import { createPlane, maxOf, type Plane } from './plane'
 import { CELL_SIZE, type RgbaImage } from './saliency'
 
+// CLI(cli/gaze-it)にも同じ計算がある。変えるときは両方を変え、`pnpm test -u` で期待値を作り直す。
+
 /** 隣の画素とこれ以上違えば、線の縁とみなす(0〜255) */
 const STROKE_EDGE = 24
 /** 端から端までの左上への偏り。UEyes の Web・PC・スマホ・ポスターで、最も合う値の近く */

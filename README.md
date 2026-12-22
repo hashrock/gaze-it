@@ -11,4 +11,16 @@ pnpm dev
 
 検査は `pnpm test`、本番ビルドは `pnpm build`。
 
+## CLI
+
+エージェントが、自分の作った画面をスクリーンショットで点検するための CLI。見られやすさと、ゴールより先に目に入りそうな場所を出す。
+
+```sh
+go install github.com/hashrock/gaze-it/cli/gaze-it@latest
+gaze-it shot.png --goal 保存=1188,800,132,44 --out overlay.png
+gaze-it --skill   # エージェント向けの手順書
+```
+
+検査は `cli` で `go test ./...`。ブラウザ版と同じ結果になることも確かめる。
+
 見られやすさの推定は、UEyes(Jiang et al. 2023、CC BY 4.0)の実測データに合わせた。データはこのリポジトリに含まない。
