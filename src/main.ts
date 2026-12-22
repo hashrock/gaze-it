@@ -58,10 +58,12 @@ async function loadImage(blob: Blob) {
   showTour()
 }
 
-const selectedLayer = () => element<HTMLInputElement>('[name="layer"]:checked').value as keyof Layers
+const checked = (name: string) => element<HTMLInputElement>(`[name="${name}"]:checked`).value
 
-/** 輝度・色・方向は総合の内訳なので、巡る順は総合と同じにする。 */
-const tourLayer = () => (selectedLayer() === 'attention' ? 'attention' : 'total')
+/** 輝度・色・方向は目立つ理由の内訳なので、巡る順は総合と同じにする。 */
+const tourLayer = () => (checked('view') === 'attention' ? 'attention' : 'total')
+const selectedLayer = () =>
+  checked('view') === 'attention' ? 'attention' : (checked('layer') as keyof Layers)
 let shownTour: keyof Layers = 'attention'
 
 function showTour() {
@@ -119,11 +121,11 @@ window.addEventListener('drop', (event) => {
   loadFrom(event.dataTransfer)
 })
 
-for (const input of document.querySelectorAll('[name="layer"], #opacity')) {
+for (const input of document.querySelectorAll('[name="view"], [name="layer"], #opacity')) {
   input.addEventListener('input', renderHeat)
 }
 document.addEventListener('change', (event) => {
-  if ((event.target as Element).matches('[name="layer"]') && tourLayer() !== shownTour) showTour()
+  if ((event.target as Element).matches('[name="view"]') && tourLayer() !== shownTour) showTour()
 })
 new ResizeObserver(() => {
   if (!stage.hidden) fitStage(screenshot.naturalWidth, screenshot.naturalHeight)

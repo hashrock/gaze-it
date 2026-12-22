@@ -183,7 +183,7 @@ body:has(> #panel[hidden]) {
 }
 
 .segments label {
-  flex: auto;
+  flex: 1;
   text-align: center;
   padding: 4px 0;
   border-radius: 6px;
@@ -205,31 +205,72 @@ body:has(> #panel[hidden]) {
   pointer-events: none;
 }
 
-#basis {
+.views {
   display: grid;
-  gap: 6px;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.views label {
+  display: grid;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.views label:has(:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.views label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.views input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.basis {
+  display: grid;
+  gap: 8px;
   font-size: 13px;
 }
 
-#basis p {
+.basis p {
   margin: 0;
 }
 
-#basis cite {
+.basis details > :not(summary) {
+  margin-top: 4px;
+}
+
+.basis cite {
+  display: block;
   font-size: 12px;
   font-style: normal;
 }
 
-#basis a {
+.basis a {
   color: inherit;
 }
 
+.basis .segments {
+  color: var(--text);
+}
+
+body:has([value='attention']:checked) [data-view='saliency'],
+body:has([value='saliency']:checked) [data-view='attention'],
 body:has([value='total']:checked) [data-layer]:not([data-layer='total']),
 body:has([value='intensity']:checked) [data-layer]:not([data-layer='intensity']),
 body:has([value='color']:checked) [data-layer]:not([data-layer='color']),
-body:has([value='orientation']:checked) [data-layer]:not([data-layer='orientation']),
-body:has([value='attention']:checked) [data-saliency],
-body:has([value='attention']:checked) [data-layer]:not([data-layer='attention']) {
+body:has([value='orientation']:checked) [data-layer]:not([data-layer='orientation']) {
   display: none;
 }
 

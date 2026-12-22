@@ -32,22 +32,51 @@
       </header>
 
       <section>
-        <fieldset class="segments">
-          <legend class="visually-hidden">注目度の内訳</legend>
-          <label><input type="radio" name="layer" value="attention" checked />見られやすさ</label>
-          <label><input type="radio" name="layer" value="total" />総合</label>
-          <label><input type="radio" name="layer" value="intensity" />輝度</label>
-          <label><input type="radio" name="layer" value="color" />色</label>
-          <label><input type="radio" name="layer" value="orientation" />方向</label>
+        <fieldset class="views">
+          <legend class="visually-hidden">知りたいこと</legend>
+          <label>
+            <input type="radio" name="view" value="attention" checked />
+            <strong>見られやすさ</strong>
+            <span class="quiet">人はどこを見そう?(迷ったらこちら)</span>
+          </label>
+          <label>
+            <input type="radio" name="view" value="saliency" />
+            <strong>目立ち方</strong>
+            <span class="quiet">色や形が浮いている場所は?</span>
+          </label>
         </fieldset>
-        <div id="basis" class="quiet">
-          <p data-layer="attention">文字らしい場所ほど、また左上ほど見られやすいとした推定です。画面 1,980 枚を人が 7 秒ずつ眺めた実測データに合わせました。作業中の視線とは違うことがあります。</p>
-          <cite data-layer="attention">データ: <a href="https://doi.org/10.1145/3544548.3581096" target="_blank" rel="noreferrer">Jiang et al. (2023) UEyes: Understanding Visual Saliency across User Interface Types</a></cite>
-          <p data-layer="total">どこが目立つ見た目かです。明るさ・色・線の傾きが周りとどれだけ違うかを別々に調べ、同じ重みで合わせます。論文は、目立つ場所から順に注意が移るとするモデルを示しています。</p>
-          <p data-layer="intensity">周りとの明るさの差です。論文は、中心と周囲の明暗の差に反応する神経細胞を手本に、細かい画像と粗くぼかした画像の差を取ります。</p>
-          <p data-layer="color">周りとの色味の差です。論文は、赤と緑、青と黄を対にして捉える脳の仕組みを手本にします。一面同じ色の場所が目立たないよう、式の符号を一部変えています。</p>
-          <p data-layer="orientation">周りとの線の傾きの差です。論文は、特定の傾きに反応する神経細胞を手本に、0°・45°・90°・135° の 4 方向を調べます。</p>
-          <cite data-saliency>参考: <a href="https://doi.org/10.1109/34.730558" target="_blank" rel="noreferrer">Itti, Koch &amp; Niebur (1998) A Model of Saliency-Based Visual Attention for Rapid Scene Analysis</a></cite>
+
+        <div class="basis quiet" data-view="attention">
+          <p>文字らしい場所ほど、また左上ほど見られやすいとした推定です。</p>
+          <p>色付きボタンの短い文字は弱く出ます。薄くても「見られない」とは限りません。</p>
+          <details>
+            <summary>根拠</summary>
+            <p>画面 1,980 枚を人が 7 秒ずつ眺めた実測データに合わせました。作業中の視線とは違うことがあります。</p>
+            <cite><a href="https://doi.org/10.1145/3544548.3581096" target="_blank" rel="noreferrer">Jiang et al. (2023) UEyes: Understanding Visual Saliency across User Interface Types</a></cite>
+          </details>
+        </div>
+
+        <div class="basis quiet" data-view="saliency">
+          <p>ボタンや飾りの色が強すぎないかを確かめるときに。視線の予測には向きません。</p>
+          <fieldset class="segments">
+            <legend class="visually-hidden">目立つ理由</legend>
+            <label><input type="radio" name="layer" value="total" checked />総合</label>
+            <label><input type="radio" name="layer" value="intensity" />輝度</label>
+            <label><input type="radio" name="layer" value="color" />色</label>
+            <label><input type="radio" name="layer" value="orientation" />方向</label>
+          </fieldset>
+          <p data-layer="total">明るさ・色・線の傾きが周りとどれだけ違うかを、同じ重みで合わせたものです。</p>
+          <p data-layer="intensity">周りとの明るさの差です。</p>
+          <p data-layer="color">周りとの色味の差です。</p>
+          <p data-layer="orientation">周りとの線の傾きの差です。</p>
+          <details>
+            <summary>根拠</summary>
+            <p data-layer="total">論文は、目立つ場所から順に注意が移るとするモデルを示しています。</p>
+            <p data-layer="intensity">論文は、中心と周囲の明暗の差に反応する神経細胞を手本に、細かい画像と粗くぼかした画像の差を取ります。</p>
+            <p data-layer="color">論文は、赤と緑、青と黄を対にして捉える脳の仕組みを手本にします。一面同じ色の場所が目立たないよう、式の符号を一部変えています。</p>
+            <p data-layer="orientation">論文は、特定の傾きに反応する神経細胞を手本に、0°・45°・90°・135° の 4 方向を調べます。</p>
+            <cite><a href="https://doi.org/10.1109/34.730558" target="_blank" rel="noreferrer">Itti, Koch &amp; Niebur (1998) A Model of Saliency-Based Visual Attention for Rapid Scene Analysis</a></cite>
+          </details>
         </div>
         <label class="field">
           重ねる濃さ<input type="range" id="opacity" min="0" max="1" step="0.05" value="0.75" />
