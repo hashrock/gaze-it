@@ -19,6 +19,7 @@ pnpm dev
 go install github.com/hashrock/gaze-it/cli/gaze-it@latest
 gaze-it shot.png --goal 保存=1188,800,132,44 --out overlay.png
 gaze-it budget shot.png --region 操作=1188,800,132,44 --region 割り込み=300,108,1020,72   # 画面の刺激の内訳
+gaze-it search shot.png --target 保存=1188,800,132,44   # 同じ色の紛らわしい候補
 gaze-it --skill   # エージェント向けの手順書
 ```
 

@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"io"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -157,12 +159,51 @@ func Test間違った指定はエラーにする(t *testing.T) {
 		{path, "--goal", "保存=1,2,3"},
 		{path, "--goal", "保存=1,2,0,4"},
 		{path, "--goal", "画像の外=2000,100,50,50"},
+		{"search", path},
+		{"search", path, "--target", "画像の外=2000,100,50,50"},
 		{"budget", path},
 		{"budget", path, "--region", "0,0,100,100"},
 		{"budget", path, "--region", "画像の外=2000,100,50,50"},
 	} {
 		if err := run(args, io.Discard); err == nil {
 			t.Errorf("エラーにならない: %q", args)
+		}
+	}
+}
+
+func Test同じ色の部品だけを数える(t *testing.T) {
+	picture := image.NewRGBA(image.Rect(0, 0, 900, 600))
+	fill := func(x, y, w, h int, c color.RGBA) {
+		draw.Draw(picture, image.Rect(x, y, x+w, y+h), image.NewUniform(c), image.Point{}, draw.Src)
+	}
+	blue, black := color.RGBA{30, 80, 160, 255}, color.RGBA{0, 0, 0, 255}
+	fill(0, 0, 900, 600, color.RGBA{255, 255, 255, 255})
+	fill(100, 100, 80, 30, blue) // 目標
+	fill(183, 100, 80, 30, blue) // 隣にくっついて並ぶ
+	fill(600, 400, 80, 30, blue)
+	fill(100, 300, 80, 30, black)
+	fill(300, 300, 80, 30, black)
+	for x := range 200 { // 写真のように色がなだらかに変わる
+		fill(500+x, 50, 1, 150, color.RGBA{uint8(x), uint8(40 + x), uint8(100 + x/2), 255})
+	}
+
+	for _, c := range []struct {
+		target area
+		want   []image.Point
+	}{
+		{area{100. / 900, 100. / 600, 180. / 900, 130. / 600}, []image.Point{{223, 115}, {640, 415}}},
+		{area{100. / 900, 300. / 600, 180. / 900, 330. / 600}, []image.Point{{340, 315}}},
+	} {
+		found := newSearchScreen(picture).sameColorAs(c.target)
+		for _, want := range c.want {
+			if !slices.ContainsFunc(found, func(a area) bool {
+				return math.Hypot((a.left+a.right)*450-float64(want.X), (a.top+a.bottom)*300-float64(want.Y)) < 5
+			}) {
+				t.Errorf("%v の候補がない: %v", want, found)
+			}
+		}
+		if len(found) != len(c.want) {
+			t.Errorf("候補が %d 個、期待は %d 個: %v", len(found), len(c.want), found)
 		}
 	}
 }

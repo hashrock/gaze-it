@@ -43,16 +43,21 @@ func readPicture(path string) (*image.RGBA, error) {
 	return picture, nil
 }
 
-// toAnalysisImage は、長辺を 640 にそろえる。面積で平均し、細い線の濃さを保つ。
+// toAnalysisImage は、長辺を 640 にそろえる。
 func toAnalysisImage(src *image.RGBA) rgbImage {
 	srcW, srcH := src.Rect.Dx(), src.Rect.Dy()
 	scale := float64(analysisLongSide) / float64(max(srcW, srcH))
 	fit := func(side int) int {
 		return max(1, int(math.Floor(float64(side)*scale/cellSize+0.5))) * cellSize
 	}
-	out := rgbImage{width: fit(srcW), height: fit(srcH)}
-	out.data = make([]uint8, out.width*out.height*3)
-	columns, rows := coverage(srcW, out.width), coverage(srcH, out.height)
+	width, height := fit(srcW), fit(srcH)
+	return average(src, coverage(srcW, width), coverage(srcH, height))
+}
+
+// average は、縮小後の 1 画素ごとに、columns と rows が指す元の画素を平均する。
+func average(src *image.RGBA, columns, rows [][]covered) rgbImage {
+	width, height := len(columns), len(rows)
+	out := rgbImage{width: width, height: height, data: make([]uint8, width*height*3)}
 	for y, row := range rows {
 		for x, column := range columns {
 			var sum [3]float64
@@ -96,6 +101,18 @@ func coverage(from, to int) [][]covered {
 	return out
 }
 
+// wholePixels は、縮小後の 1 画素に中心が入る元の画素。隣と分け合わないので、文字の色がにじみにくい。
+func wholePixels(from, to int) [][]covered {
+	ratio := float64(from) / float64(to)
+	out := make([][]covered, to)
+	for i := range out {
+		for k := int(float64(i)*ratio + 0.5); k < min(from, int(float64(i+1)*ratio+0.5)); k++ {
+			out[i] = append(out[i], covered{k, 1})
+		}
+	}
+	return out
+}
+
 var (
 	heatColor  = color.RGBA{225, 40, 20, 255}
 	goalColor  = color.RGBA{37, 99, 235, 255}
@@ -105,45 +122,67 @@ var (
 
 // writeOverlay は、見られやすさを赤、ゴールを青い枠、先に目に入りそうな場所を黒い丸で重ねる。
 func writeOverlay(path string, picture *image.RGBA, attention plane, goals []area, ahead []point) error {
-	width, height := picture.Rect.Dx(), picture.Rect.Dy()
-	out := image.NewRGBA(picture.Rect)
-	copy(out.Pix, picture.Pix)
-	thick := math.Max(2, float64(max(width, height))/480)
-	radius := float64(max(width, height)) / 60
+	out := clonePicture(picture)
+	width, height := out.Rect.Dx(), out.Rect.Dy()
 	for y := range height {
 		for x := range width {
 			fx, fy := (float64(x)+0.5)/float64(width), (float64(y)+0.5)/float64(height)
 			blend(out, x, y, heatColor, 0.6*attention.sample(fx, fy))
-			px, py := float64(x), float64(y)
-			for _, g := range goals {
-				// 枠の外側へ、青、白の順に縁取る
-				outside := math.Max(math.Max(g.left*float64(width)-px, px-g.right*float64(width)),
-					math.Max(g.top*float64(height)-py, py-g.bottom*float64(height)))
-				paintRing(out, x, y, outside, thick, goalColor)
-			}
-			for _, p := range ahead {
-				distance := math.Hypot(px-p.x*float64(width), py-p.y*float64(height)) - radius
-				paintRing(out, x, y, distance, thick, aheadColor)
-			}
 		}
 	}
+	for _, g := range goals {
+		paintFrame(out, g, goalColor)
+	}
+	radius := float64(max(width, height)) / 60
+	for _, p := range ahead {
+		x, y := int(p.x*float64(width)), int(p.y*float64(height))
+		bounds := image.Rect(x, y, x+1, y+1).Inset(-int(radius) - 1)
+		paintOutline(out, bounds, aheadColor, func(px, py float64) float64 {
+			return math.Hypot(px-p.x*float64(width), py-p.y*float64(height)) - radius
+		})
+	}
+	return writePNG(path, out)
+}
+
+func clonePicture(picture *image.RGBA) *image.RGBA {
+	out := image.NewRGBA(picture.Rect)
+	copy(out.Pix, picture.Pix)
+	return out
+}
+
+func writePNG(path string, picture *image.RGBA) error {
 	file, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	if err := png.Encode(file, out); err != nil {
+	if err := png.Encode(file, picture); err != nil {
 		file.Close()
 		return err
 	}
 	return file.Close()
 }
 
-func paintRing(out *image.RGBA, x, y int, outside, thick float64, c color.RGBA) {
-	switch {
-	case outside >= 0 && outside < thick:
-		out.SetRGBA(x, y, c)
-	case outside >= thick && outside < thick*1.7:
-		out.SetRGBA(x, y, halo)
+func paintFrame(out *image.RGBA, a area, c color.RGBA) {
+	width, height := float64(out.Rect.Dx()), float64(out.Rect.Dy())
+	bounds := image.Rect(int(a.left*width), int(a.top*height), int(a.right*width)+1, int(a.bottom*height)+1)
+	paintOutline(out, bounds, c, func(x, y float64) float64 {
+		return math.Max(math.Max(a.left*width-x, x-a.right*width), math.Max(a.top*height-y, y-a.bottom*height))
+	})
+}
+
+// paintOutline は、形の外側へ、色、白の順に縁取る。outside は形からの距離で、内側は負。
+func paintOutline(out *image.RGBA, bounds image.Rectangle, c color.RGBA, outside func(x, y float64) float64) {
+	thick := math.Max(2, float64(max(out.Rect.Dx(), out.Rect.Dy()))/480)
+	bounds = bounds.Inset(-int(thick*1.7) - 2).Intersect(out.Rect)
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			switch distance := outside(float64(x), float64(y)); {
+			case distance >= 0 && distance < thick:
+				out.SetRGBA(x, y, c)
+			case distance >= thick && distance < thick*1.7:
+				out.SetRGBA(x, y, halo)
+			}
+		}
 	}
 }
 
