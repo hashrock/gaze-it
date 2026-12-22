@@ -1,8 +1,9 @@
-import { Eye, ImagePlus, LoaderCircle, Palette, Sparkles, Target, X } from 'lucide-react'
+import { Download, Eye, ImagePlus, LoaderCircle, Palette, Sparkles, Target, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { About } from './About'
+import { download, exportImage } from './exportImage'
 import { Guide } from './Guide'
 import { drawSample } from './sample'
 import { goalOutlook, type Area, type GoalOutlook } from './saliency/goalOutlook'
@@ -17,13 +18,17 @@ export function App() {
   const [view, setView] = useState<View>('attention')
   const [goal, setGoal] = useState<Area | null>(null)
   const [dropping, setDropping] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const layers = screenshot?.layers ?? null
   const outlook = useMemo(() => (layers && goal ? goalOutlook(layers.attention, goal) : null), [layers, goal])
   const tour = useMemo(() => (layers ? visitOrder(layers.attention) : []), [layers])
   const isAttention = view === 'attention'
 
-  useEffect(() => setGoal(null), [screenshot?.url])
+  useEffect(() => {
+    setGoal(null)
+    setSaveFailed(false)
+  }, [screenshot?.url])
 
   useEffect(() => {
     const listening = new AbortController()
@@ -46,6 +51,19 @@ export function App() {
     )
     return () => listening.abort()
   }, [])
+
+  const shownGoal = isAttention ? goal : null
+  const shownAhead = isAttention ? (outlook?.ahead ?? []) : []
+
+  async function save() {
+    if (!screenshot || !layers) return
+    try {
+      const blob = await exportImage(screenshot.url, layers[view], shownGoal, shownAhead)
+      download(blob, `gaze-it-${isAttention ? '見られやすさの推定' : '目立ち方'}.png`)
+    } catch {
+      setSaveFailed(true)
+    }
+  }
 
   const openButton = (
     <Button variant={screenshot ? 'outline' : 'default'} onClick={() => fileInput.current?.click()}>
@@ -76,6 +94,12 @@ export function App() {
         )}
         <div className="ml-auto flex items-center gap-1">
           {screenshot && openButton}
+          {layers && (
+            <Button variant="outline" onClick={save}>
+              <Download />
+              画像を保存
+            </Button>
+          )}
           <About />
         </div>
       </header>
@@ -85,8 +109,8 @@ export function App() {
           <Stage
             url={screenshot.url}
             heat={layers?.[view] ?? null}
-            goal={isAttention ? goal : null}
-            ahead={isAttention ? (outlook?.ahead ?? []) : []}
+            goal={shownGoal}
+            ahead={shownAhead}
             tour={isAttention ? tour : []}
             onGoalDrawn={isAttention ? setGoal : undefined}
           />
@@ -113,6 +137,8 @@ export function App() {
       >
         {error ? (
           <span className="text-destructive">{error}</span>
+        ) : saveFailed ? (
+          <span className="text-destructive">画像を保存できませんでした</span>
         ) : !screenshot ? null : !layers ? (
           <>
             <LoaderCircle className="animate-spin" />
