@@ -19,6 +19,7 @@ var skill string
 const usage = `使い方: gaze-it <画像> [--goal 名前=x,y,幅,高さ]... [--json] [--out 重ねた画像.png]
         gaze-it budget <画像> --region 役割=x,y,幅,高さ...   画面の刺激の内訳(詳しくは gaze-it budget -h)
         gaze-it search <画像> --target 名前=x,y,幅,高さ...   同じ色の紛らわしい候補(詳しくは gaze-it search -h)
+        gaze-it rank <画像> --item 名前=x,y,幅,高さ...       大事な順と見た目の強さの食い違い(詳しくは gaze-it rank -h)
 
   --goal   見てほしい場所。画像の画素で指定する。何度でも書ける。名前は省ける
   --json   結果を JSON で出す
@@ -130,6 +131,8 @@ func run(args []string, stdout io.Writer) error {
 			return runBudget(args[1:], stdout)
 		case "search":
 			return runSearch(args[1:], stdout)
+		case "rank":
+			return runRank(args[1:], stdout)
 		}
 	}
 	var wanted namedBoxes

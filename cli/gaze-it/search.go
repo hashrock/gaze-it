@@ -138,12 +138,12 @@ func newSearchScreen(picture *image.RGBA) searchScreen {
 	for i := range s.lab {
 		s.lab[i] = toLab(float64(s.img.data[i*3]), float64(s.img.data[i*3+1]), float64(s.img.data[i*3+2]))
 	}
-	s.page = s.mainColor(s.bounds(), nil)
+	s.page = s.img.mainColor(s.bounds(), nil)
 	s.surround = s.blurred()
 	_, regions := s.partMask().label()
 	for _, r := range regions {
 		if min(r.bounds.Dx(), r.bounds.Dy()) >= minPart {
-			s.parts = append(s.parts, searchPart{r.bounds, s.mainColor(r.bounds, nil)})
+			s.parts = append(s.parts, searchPart{r.bounds, s.img.mainColor(r.bounds, nil)})
 		}
 	}
 	return s
@@ -160,7 +160,7 @@ func (s searchScreen) pixelsOf(a area) image.Rectangle {
 // standout は、目標に近い色ほど強めた、すぐまわりとの色の差。目標の平均が画面の平均の何倍か。
 func (s searchScreen) standout(target area) float64 {
 	inTarget := s.pixelsOf(target)
-	color := s.mainColor(inTarget, nil)
+	color := s.img.mainColor(inTarget, nil)
 	var inside, all float64
 	for at, c := range s.lab {
 		fromTarget := c.distance(color) / sameColor
@@ -199,7 +199,7 @@ func (s searchScreen) sameColorAs(target area) []area {
 	w, h := float64(s.img.width), float64(s.img.height)
 	left, top, right, bottom := target.left*w, target.top*h, target.right*w, target.bottom*h
 	inTarget := s.pixelsOf(target)
-	color := s.mainColor(inTarget, nil)
+	color := s.img.mainColor(inTarget, nil)
 
 	var found []image.Rectangle
 	for _, p := range s.parts {
@@ -246,7 +246,7 @@ func (s searchScreen) paintedRegions(color labColor, except image.Rectangle) []i
 			continue
 		}
 		member := func(at int) bool { return labels[at] == i+1 }
-		main := s.mainColor(b, member)
+		main := s.img.mainColor(b, member)
 		flat := s.fraction(b, member, func(at int) bool { return s.lab[at].distance(main) < 3 })
 		window := b.Inset(-2).Intersect(s.bounds())
 		// 領域からちょうど 2 画素離れたふち
@@ -296,16 +296,16 @@ func (s searchScreen) stepsTo(at int, window image.Rectangle, member func(at int
 }
 
 // mainColor は、最も多い色。16 段階に丸めて最も多い組を選び、その平均を返す。
-func (s searchScreen) mainColor(b image.Rectangle, member func(at int) bool) labColor {
+func (m rgbImage) mainColor(b image.Rectangle, member func(at int) bool) labColor {
 	var counts [4096]int
 	var sums [4096][3]int
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
-			at := y*s.img.width + x
+			at := y*m.width + x
 			if member != nil && !member(at) {
 				continue
 			}
-			r, g, b := int(s.img.data[at*3]), int(s.img.data[at*3+1]), int(s.img.data[at*3+2])
+			r, g, b := int(m.data[at*3]), int(m.data[at*3+1]), int(m.data[at*3+2])
 			key := r>>4<<8 | g>>4<<4 | b>>4
 			counts[key]++
 			sums[key][0] += r

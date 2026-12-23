@@ -161,6 +161,10 @@ func Test間違った指定はエラーにする(t *testing.T) {
 		{path, "--goal", "画像の外=2000,100,50,50"},
 		{"search", path},
 		{"search", path, "--target", "画像の外=2000,100,50,50"},
+		{"rank", path, "--item", "線=1000,640,160,40"},
+		{"rank", path, "--item", "線=1000,640,160,40", "--item", "0,0,100,100"},
+		{"rank", path, "--item", "線=1000,640,160,40", "--item", "線=0,0,100,100"},
+		{"rank", path, "--item", "線=1000,640,160,40", "--item", "全体=0,0,1280,800"},
 		{"budget", path},
 		{"budget", path, "--region", "0,0,100,100"},
 		{"budget", path, "--region", "画像の外=2000,100,50,50"},
@@ -244,5 +248,54 @@ func Test刺激を役割ごとに分け重なりは後の役割に入れる(t *t
 	}
 	if _, _, ok := divideBudget(newPlane(4, 1), nil); ok {
 		t.Error("刺激のない画面で内訳を出した")
+	}
+}
+
+func Test大事な順と強さの食い違う組をすべて挙げる(t *testing.T) {
+	picture := image.NewRGBA(image.Rect(0, 0, 1280, 800))
+	fill := func(x, y, w, h int, c color.Color) {
+		draw.Draw(picture, image.Rect(x, y, x+w, y+h), image.NewUniform(c), image.Point{}, draw.Src)
+	}
+	fill(0, 0, 1280, 800, color.White)
+	fill(110, 110, 100, 2, color.Black) // 太さ 2 の線は、満点の半分
+	fill(110, 210, 100, 30, color.Black)
+	fill(110, 310, 100, 40, color.Black)
+	path := filepath.Join(t.TempDir(), "items.png")
+	if err := writePNG(path, picture); err != nil {
+		t.Fatal(err)
+	}
+	line, button, bigger := "線=100,100,120,22", "ボタン=110,210,100,30", "大きいボタン=100,300,120,60"
+
+	rank := func(items ...string) rankReport {
+		args := []string{"rank", path, "--json"}
+		for _, item := range items {
+			args = append(args, "--item", item)
+		}
+		var out strings.Builder
+		if err := run(args, &out); err != nil {
+			t.Fatal(err)
+		}
+		var got rankReport
+		if err := json.Unmarshal([]byte(out.String()), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	got := rank(line, button, bigger)
+	for i, want := range []float64{50, 100, 100} {
+		if math.Abs(got.Items[i].Strength-want) > 2 {
+			t.Errorf("%s の強さが %.1f、期待は約 %.0f", got.Items[i].Name, got.Items[i].Strength, want)
+		}
+	}
+	want := []mismatch{
+		{Important: "線", Other: "ボタン", Kind: "reversed"},
+		{Important: "線", Other: "大きいボタン", Kind: "reversed"},
+		{Important: "ボタン", Other: "大きいボタン", Kind: "same"},
+	}
+	if !slices.Equal(got.Mismatches, want) {
+		t.Errorf("食い違いが %+v、期待は %+v", got.Mismatches, want)
+	}
+	if got := rank(button, line); len(got.Mismatches) != 0 {
+		t.Errorf("合っている順を食い違いとした: %+v", got.Mismatches)
 	}
 }
