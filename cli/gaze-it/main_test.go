@@ -208,6 +208,26 @@ func Test同じ色の部品だけを数える(t *testing.T) {
 	}
 }
 
+func Test同じ色がほかに多いほど目標は目立たない(t *testing.T) {
+	picture := image.NewRGBA(image.Rect(0, 0, 900, 600))
+	fill := func(x, y int, c color.RGBA) {
+		draw.Draw(picture, image.Rect(x, y, x+80, y+30), image.NewUniform(c), image.Point{}, draw.Src)
+	}
+	draw.Draw(picture, picture.Rect, image.White, image.Point{}, draw.Src)
+	target := area{100. / 900, 100. / 600, 180. / 900, 130. / 600}
+	standout := func() float64 { return newSearchScreen(picture).standout(target) }
+	blue := color.RGBA{30, 80, 160, 255}
+	fill(100, 100, blue)
+	alone := standout()
+	fill(600, 400, color.RGBA{200, 30, 30, 255})
+	withOtherColor := standout()
+	fill(300, 300, blue)
+	withSameColor := standout()
+	if math.Abs(withOtherColor/alone-1) > 0.1 || withSameColor > alone*0.6 {
+		t.Errorf("単独 %.1f、別の色を足す %.1f、同じ色を足す %.1f", alone, withOtherColor, withSameColor)
+	}
+}
+
 func Test刺激を役割ごとに分け重なりは後の役割に入れる(t *testing.T) {
 	salience := newPlane(4, 1)
 	copy(salience.data, []float32{1, 1, 2, 4})

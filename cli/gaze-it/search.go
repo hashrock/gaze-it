@@ -22,6 +22,7 @@ const (
 	sameColor      = 15 // Lab での距離がこれより近ければ同じ色
 	edgeContrast   = 10
 	minPart        = 5
+	surroundRadius = 4
 )
 
 type targetReport struct {
@@ -29,6 +30,8 @@ type targetReport struct {
 	Box        box    `json:"box"`
 	SameColor  int    `json:"sameColor"`
 	Candidates []box  `json:"candidates"`
+	// 目標の色を探す人にとっての目立ち方。画面の平均が 1
+	Standout float64 `json:"standout"`
 }
 
 type searchReport struct {
@@ -71,7 +74,8 @@ func runSearch(args []string, stdout io.Writer) error {
 			return err
 		}
 		found := screen.sameColorAs(target)
-		entry := targetReport{Name: w.name, Box: w.box, SameColor: len(found), Candidates: []box{}}
+		entry := targetReport{Name: w.name, Box: w.box, SameColor: len(found), Candidates: []box{},
+			Standout: math.Round(screen.standout(target)*10) / 10}
 		for _, a := range found {
 			left, top := math.Round(a.left*float64(width)), math.Round(a.top*float64(height))
 			entry.Candidates = append(entry.Candidates, box{left, top,
@@ -121,6 +125,8 @@ type searchScreen struct {
 	lab   []labColor
 	parts []searchPart
 	page  labColor
+	// すぐまわりの平均の色
+	surround []labColor
 }
 
 func newSearchScreen(picture *image.RGBA) searchScreen {
@@ -133,6 +139,7 @@ func newSearchScreen(picture *image.RGBA) searchScreen {
 		s.lab[i] = toLab(float64(s.img.data[i*3]), float64(s.img.data[i*3+1]), float64(s.img.data[i*3+2]))
 	}
 	s.page = s.mainColor(s.bounds(), nil)
+	s.surround = s.blurred()
 	_, regions := s.partMask().label()
 	for _, r := range regions {
 		if min(r.bounds.Dx(), r.bounds.Dy()) >= minPart {
@@ -144,11 +151,54 @@ func newSearchScreen(picture *image.RGBA) searchScreen {
 
 func (s searchScreen) bounds() image.Rectangle { return image.Rect(0, 0, s.img.width, s.img.height) }
 
+func (s searchScreen) pixelsOf(a area) image.Rectangle {
+	w, h := float64(s.img.width), float64(s.img.height)
+	left, top := int(a.left*w), int(a.top*h)
+	return image.Rect(left, top, max(left+1, int(math.Ceil(a.right*w))), max(top+1, int(math.Ceil(a.bottom*h)))).Intersect(s.bounds())
+}
+
+// standout は、目標に近い色ほど強めた、すぐまわりとの色の差。目標の平均が画面の平均の何倍か。
+func (s searchScreen) standout(target area) float64 {
+	inTarget := s.pixelsOf(target)
+	color := s.mainColor(inTarget, nil)
+	var inside, all float64
+	for at, c := range s.lab {
+		fromTarget := c.distance(color) / sameColor
+		v := math.Exp(-fromTarget*fromTarget/2) * c.distance(s.surround[at])
+		all += v
+		if image.Pt(at%s.img.width, at/s.img.width).In(inTarget) {
+			inside += v
+		}
+	}
+	if all == 0 {
+		return 0
+	}
+	return inside / float64(inTarget.Dx()*inTarget.Dy()) / (all / float64(len(s.lab)))
+}
+
+// blurred は、縦横 surroundRadius 画素までの平均の色。端の外は最も近い画素で延長する。
+func (s searchScreen) blurred() []labColor {
+	w, h := s.img.width, s.img.height
+	along := func(from []labColor, neighbor func(x, y, offset int) int) []labColor {
+		out := make([]labColor, len(from))
+		for at := range out {
+			for offset := -surroundRadius; offset <= surroundRadius; offset++ {
+				for i, v := range from[neighbor(at%w, at/w, offset)] {
+					out[at][i] += v / (2*surroundRadius + 1)
+				}
+			}
+		}
+		return out
+	}
+	rows := along(s.lab, func(x, y, offset int) int { return y*w + min(w-1, max(0, x+offset)) })
+	return along(rows, func(x, y, offset int) int { return min(h-1, max(0, y+offset))*w + x })
+}
+
 // sameColorAs は、主な色が目標と同じ部品と、目標の色で塗られた領域を合わせる。重なりは 1 個にする。
 func (s searchScreen) sameColorAs(target area) []area {
 	w, h := float64(s.img.width), float64(s.img.height)
 	left, top, right, bottom := target.left*w, target.top*h, target.right*w, target.bottom*h
-	inTarget := image.Rect(int(left), int(top), max(int(left)+1, int(math.Ceil(right))), max(int(top)+1, int(math.Ceil(bottom)))).Intersect(s.bounds())
+	inTarget := s.pixelsOf(target)
 	color := s.mainColor(inTarget, nil)
 
 	var found []image.Rectangle
