@@ -15,7 +15,7 @@ type View = 'attention' | 'total'
 
 const VIEWS = {
   attention: { name: '最初に目が行く場所', use: '初めて開いた人に、何の画面かが伝わるかを見ます。' },
-  total: { name: 'まわりから浮いている場所', use: '探しているものは、浮いているほど早く見つかります。' },
+  total: { name: 'まわりから浮いている場所', use: '浮かせるのは、押してほしいものだけにします。' },
 }
 
 export function App() {
