@@ -13,6 +13,11 @@ import { useScreenshot } from './useScreenshot'
 
 type View = 'attention' | 'total'
 
+const VIEWS = {
+  attention: { name: '最初に目が行く場所', use: '初めて開いた人に、何の画面かが伝わるかを見ます。' },
+  total: { name: 'まわりから浮いている場所', use: '探しているものは、浮いているほど早く見つかります。' },
+}
+
 export function App() {
   const { screenshot, error, load } = useScreenshot()
   const [view, setView] = useState<View>('attention')
@@ -59,7 +64,7 @@ export function App() {
     if (!screenshot || !layers) return
     try {
       const blob = await exportImage(screenshot.url, layers[view], shownGoal, shownAhead)
-      download(blob, `gaze-it-${isAttention ? '見られやすさの推定' : '目立ち方'}.png`)
+      download(blob, `gaze-it-${VIEWS[view].name}.png`)
     } catch {
       setSaveFailed(true)
     }
@@ -83,11 +88,11 @@ export function App() {
             <TabsList>
               <TabsTrigger value="attention">
                 <Eye />
-                見られやすさ
+                {VIEWS.attention.name}
               </TabsTrigger>
               <TabsTrigger value="total">
                 <Palette />
-                目立ち方
+                {VIEWS.total.name}
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -102,6 +107,7 @@ export function App() {
           )}
           <About />
         </div>
+        {screenshot && <p className="w-full text-sm text-muted-foreground">{VIEWS[view].use}</p>}
       </header>
 
       <main className="grid min-h-0 place-items-center overflow-hidden p-4">
@@ -158,7 +164,7 @@ export function App() {
         ) : (
           <>
             <Palette />
-            色や形が浮いている場所です。大事なボタンより、飾りや広告が目立っていませんか?
+            押してほしいものより、飾りや広告のほうが浮いていませんか?
           </>
         )}
       </footer>

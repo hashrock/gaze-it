@@ -38,7 +38,7 @@ const TIPS: Tip[] = [
   {
     title: '左上に寄せる',
     finding: 'Web で何かを探す人は、左上を早く見ました。右側を見るまでには約 3 秒かかりました。',
-    reflectedIn: '見られやすさに出る',
+    reflectedIn: '「最初に目が行く場所」に出る',
     before: { goal: [58, 38, 16, 7], others: LINES },
     after: { goal: [6, 7, 16, 7], others: LINES },
     sources: [BUSCHER, UEYES],
@@ -46,7 +46,7 @@ const TIPS: Tip[] = [
   {
     title: '大きくする',
     finding: 'Web の部品がどれだけ見られるかに、最も強く関わったのは大きさでした。',
-    reflectedIn: '見られやすさに出る',
+    reflectedIn: '「最初に目が行く場所」に出る',
     before: { goal: [6, 8, 12, 5], others: LINES },
     after: { goal: [6, 5, 44, 11], others: LINES },
     sources: [BUSCHER],
@@ -62,7 +62,7 @@ const TIPS: Tip[] = [
   {
     title: '1 つだけ違う見た目にする',
     finding: 'まわりと違い、まわりどうしが似ているほど目立ちます。色・大きさ・向き・動きの違いが効きます。',
-    reflectedIn: '色と向きは、目立ち方に出る',
+    reflectedIn: '色と向きは「まわりから浮いている場所」に出る',
     before: { goal: [56, 8, 18, 14], others: GRID, loud: true },
     after: { goal: [56, 8, 18, 14], others: GRID },
     sources: [WOLFE],
