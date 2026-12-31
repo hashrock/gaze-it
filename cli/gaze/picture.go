@@ -1,4 +1,4 @@
-package main
+package gaze
 
 import (
 	"image"
@@ -7,32 +7,38 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
+	"io"
 	"math"
 	"os"
 )
 
 const analysisLongSide = 640
 
-// rgbImage は、1 画素を RGB の 3 つの値(0〜255)で持つ。
-type rgbImage struct {
-	width, height int
-	data          []uint8
+// RGBImage は、1 画素を RGB の 3 つの値(0〜255)で持つ。
+type RGBImage struct {
+	Width, Height int
+	Data          []uint8
 }
 
 // gray は、積ごとに float64 へ直す。積和をまとめる最適化を防ぎ、しきい値ちょうどの判定を TypeScript 版とそろえる。
-func (m rgbImage) gray(x, y int) float64 {
-	i := (y*m.width + x) * 3
-	r, g, b := float64(m.data[i]), float64(m.data[i+1]), float64(m.data[i+2])
+func (m RGBImage) gray(x, y int) float64 {
+	i := (y*m.Width + x) * 3
+	r, g, b := float64(m.Data[i]), float64(m.Data[i+1]), float64(m.Data[i+2])
 	return float64(float64(0.299*r)+float64(0.587*g)) + float64(0.114*b)
 }
 
-func readPicture(path string) (*image.RGBA, error) {
+func ReadPicture(path string) (*image.RGBA, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
-	decoded, _, err := image.Decode(file)
+	return DecodePicture(file)
+}
+
+// DecodePicture は、透けた部分を白で埋める。
+func DecodePicture(r io.Reader) (*image.RGBA, error) {
+	decoded, _, err := image.Decode(r)
 	if err != nil {
 		return nil, err
 	}
@@ -43,21 +49,26 @@ func readPicture(path string) (*image.RGBA, error) {
 	return picture, nil
 }
 
-// toAnalysisImage は、長辺を 640 にそろえる。
-func toAnalysisImage(src *image.RGBA) rgbImage {
+// ToAnalysisImage は、長辺を 640 にそろえる。
+func ToAnalysisImage(src *image.RGBA) RGBImage {
 	srcW, srcH := src.Rect.Dx(), src.Rect.Dy()
 	scale := float64(analysisLongSide) / float64(max(srcW, srcH))
 	fit := func(side int) int {
-		return max(1, int(math.Floor(float64(side)*scale/cellSize+0.5))) * cellSize
+		return max(1, int(math.Floor(float64(side)*scale/CellSize+0.5))) * CellSize
 	}
 	width, height := fit(srcW), fit(srcH)
 	return average(src, coverage(srcW, width), coverage(srcH, height))
 }
 
+// ShrinkCrisply は、元の画素を隣と分け合わずに縮める。文字の色がにじみにくい。
+func ShrinkCrisply(src *image.RGBA, width, height int) RGBImage {
+	return average(src, wholePixels(src.Rect.Dx(), width), wholePixels(src.Rect.Dy(), height))
+}
+
 // average は、縮小後の 1 画素ごとに、columns と rows が指す元の画素を平均する。
-func average(src *image.RGBA, columns, rows [][]covered) rgbImage {
+func average(src *image.RGBA, columns, rows [][]covered) RGBImage {
 	width, height := len(columns), len(rows)
-	out := rgbImage{width: width, height: height, data: make([]uint8, width*height*3)}
+	out := RGBImage{Width: width, Height: height, Data: make([]uint8, width*height*3)}
 	for y, row := range rows {
 		for x, column := range columns {
 			var sum [3]float64
@@ -73,7 +84,7 @@ func average(src *image.RGBA, columns, rows [][]covered) rgbImage {
 				}
 			}
 			for c := range 3 {
-				out.data[(y*out.width+x)*3+c] = uint8(sum[c]/total + 0.5)
+				out.Data[(y*out.Width+x)*3+c] = uint8(sum[c]/total + 0.5)
 			}
 		}
 	}
@@ -114,43 +125,43 @@ func wholePixels(from, to int) [][]covered {
 }
 
 var (
-	heatColor  = color.RGBA{225, 40, 20, 255}
-	goalColor  = color.RGBA{37, 99, 235, 255}
+	HeatColor  = color.RGBA{225, 40, 20, 255}
+	GoalColor  = color.RGBA{37, 99, 235, 255}
 	aheadColor = color.RGBA{23, 23, 23, 255}
 	halo       = color.RGBA{255, 255, 255, 255}
 )
 
-// writeOverlay は、見られやすさを赤、ゴールを青い枠、先に目に入りそうな場所を黒い丸で重ねる。
-func writeOverlay(path string, picture *image.RGBA, attention plane, goals []area, ahead []point) error {
-	out := clonePicture(picture)
+// Overlay は、heat を赤、ゴールを青い枠、先に目に入りそうな場所を黒い丸で重ねる。
+func Overlay(picture *image.RGBA, heat Plane, opacity float64, goals []Area, ahead []Point) *image.RGBA {
+	out := ClonePicture(picture)
 	width, height := out.Rect.Dx(), out.Rect.Dy()
 	for y := range height {
 		for x := range width {
 			fx, fy := (float64(x)+0.5)/float64(width), (float64(y)+0.5)/float64(height)
-			blend(out, x, y, heatColor, 0.6*attention.sample(fx, fy))
+			blend(out, x, y, HeatColor, opacity*heat.sample(fx, fy))
 		}
 	}
 	for _, g := range goals {
-		paintFrame(out, g, goalColor)
+		PaintFrame(out, g, GoalColor)
 	}
 	radius := float64(max(width, height)) / 60
 	for _, p := range ahead {
-		x, y := int(p.x*float64(width)), int(p.y*float64(height))
+		x, y := int(p.X*float64(width)), int(p.Y*float64(height))
 		bounds := image.Rect(x, y, x+1, y+1).Inset(-int(radius) - 1)
 		paintOutline(out, bounds, aheadColor, func(px, py float64) float64 {
-			return math.Hypot(px-p.x*float64(width), py-p.y*float64(height)) - radius
+			return math.Hypot(px-p.X*float64(width), py-p.Y*float64(height)) - radius
 		})
 	}
-	return writePNG(path, out)
+	return out
 }
 
-func clonePicture(picture *image.RGBA) *image.RGBA {
+func ClonePicture(picture *image.RGBA) *image.RGBA {
 	out := image.NewRGBA(picture.Rect)
 	copy(out.Pix, picture.Pix)
 	return out
 }
 
-func writePNG(path string, picture *image.RGBA) error {
+func WritePNG(path string, picture *image.RGBA) error {
 	file, err := os.Create(path)
 	if err != nil {
 		return err
@@ -162,11 +173,11 @@ func writePNG(path string, picture *image.RGBA) error {
 	return file.Close()
 }
 
-func paintFrame(out *image.RGBA, a area, c color.RGBA) {
+func PaintFrame(out *image.RGBA, a Area, c color.RGBA) {
 	width, height := float64(out.Rect.Dx()), float64(out.Rect.Dy())
-	bounds := image.Rect(int(a.left*width), int(a.top*height), int(a.right*width)+1, int(a.bottom*height)+1)
+	bounds := image.Rect(int(a.Left*width), int(a.Top*height), int(a.Right*width)+1, int(a.Bottom*height)+1)
 	paintOutline(out, bounds, c, func(x, y float64) float64 {
-		return math.Max(math.Max(a.left*width-x, x-a.right*width), math.Max(a.top*height-y, y-a.bottom*height))
+		return math.Max(math.Max(a.Left*width-x, x-a.Right*width), math.Max(a.Top*height-y, y-a.Bottom*height))
 	})
 }
 
@@ -194,13 +205,13 @@ func blend(out *image.RGBA, x, y int, c color.RGBA, alpha float64) {
 }
 
 // sample は、マスの間をなめらかに補う。
-func (p plane) sample(fx, fy float64) float64 {
-	x, y := fx*float64(p.width)-0.5, fy*float64(p.height)-0.5
+func (p Plane) sample(fx, fy float64) float64 {
+	x, y := fx*float64(p.Width)-0.5, fy*float64(p.Height)-0.5
 	x0, y0 := math.Floor(x), math.Floor(y)
 	at := func(cx, cy float64) float64 {
-		ix := min(p.width-1, max(0, int(cx)))
-		iy := min(p.height-1, max(0, int(cy)))
-		return float64(p.data[iy*p.width+ix])
+		ix := min(p.Width-1, max(0, int(cx)))
+		iy := min(p.Height-1, max(0, int(cy)))
+		return float64(p.Data[iy*p.Width+ix])
 	}
 	tx, ty := x-x0, y-y0
 	return (at(x0, y0)*(1-tx)+at(x0+1, y0)*tx)*(1-ty) + (at(x0, y0+1)*(1-tx)+at(x0+1, y0+1)*tx)*ty

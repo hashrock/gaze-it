@@ -11,6 +11,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/hashrock/gaze-it/cli/gaze"
 )
 
 //go:embed SKILL.md
@@ -26,6 +28,9 @@ const usage = `使い方: gaze-it <画像> [--goal 名前=x,y,幅,高さ]... [--
   --out    見られやすさ・ゴール・先に目に入りそうな場所を重ねた PNG を書き出す
   --skill  エージェント向けの手順書を出す
 `
+
+// overlayOpacity は、--out で重ねる見られやすさの濃さ。
+const overlayOpacity = 0.6
 
 type box struct {
 	X      float64 `json:"x"`
@@ -69,15 +74,15 @@ func (n *namedBoxes) Set(text string) error {
 }
 
 // within は、画像からはみ出た分を切り落とす。
-func (n namedBox) within(width, height int) (area, error) {
-	a := area{
-		left:   math.Max(0, n.box.X/float64(width)),
-		top:    math.Max(0, n.box.Y/float64(height)),
-		right:  math.Min(1, (n.box.X+n.box.Width)/float64(width)),
-		bottom: math.Min(1, (n.box.Y+n.box.Height)/float64(height)),
+func (n namedBox) within(width, height int) (gaze.Area, error) {
+	a := gaze.Area{
+		Left:   math.Max(0, n.box.X/float64(width)),
+		Top:    math.Max(0, n.box.Y/float64(height)),
+		Right:  math.Min(1, (n.box.X+n.box.Width)/float64(width)),
+		Bottom: math.Min(1, (n.box.Y+n.box.Height)/float64(height)),
 	}
-	if a.left >= a.right || a.top >= a.bottom {
-		return area{}, fmt.Errorf("「%s」が画像(%d×%d)の外にあります。画素の倍率(devicePixelRatio)を確かめてください", n.name, width, height)
+	if a.Left >= a.Right || a.Top >= a.Bottom {
+		return gaze.Area{}, fmt.Errorf("「%s」が画像(%d×%d)の外にあります。画素の倍率(devicePixelRatio)を確かめてください", n.name, width, height)
 	}
 	return a, nil
 }
@@ -157,23 +162,23 @@ func run(args []string, stdout io.Writer) error {
 		return fmt.Errorf("画像を 1 枚指定してください\n\n%s", usage)
 	}
 
-	picture, err := readPicture(paths[0])
+	picture, err := gaze.ReadPicture(paths[0])
 	if err != nil {
 		return fmt.Errorf("画像を読めません: %w", err)
 	}
 	width, height := picture.Rect.Dx(), picture.Rect.Dy()
-	attention := estimateAttention(toAnalysisImage(picture))
-	toSpots := func(places []point) []spot {
+	attention := gaze.EstimateAttention(gaze.ToAnalysisImage(picture))
+	toSpots := func(places []gaze.Point) []spot {
 		spots := make([]spot, len(places))
 		for i, p := range places {
-			spots[i] = spot{int(p.x * float64(width)), int(p.y * float64(height))}
+			spots[i] = spot{int(p.X * float64(width)), int(p.Y * float64(height))}
 		}
 		return spots
 	}
 
-	result := report{Width: width, Height: height, VisitOrder: toSpots(visitOrder(attention)), Goals: []goalReport{}}
-	var areas []area
-	var allAhead []point
+	result := report{Width: width, Height: height, VisitOrder: toSpots(gaze.VisitOrder(attention)), Goals: []goalReport{}}
+	var areas []gaze.Area
+	var allAhead []gaze.Point
 	for i, g := range wanted {
 		if g.name == "" {
 			g.name = fmt.Sprintf("ゴール%d", i+1)
@@ -183,18 +188,18 @@ func run(args []string, stdout io.Writer) error {
 			return err
 		}
 		entry := goalReport{Name: g.name, Box: g.box, Ahead: []spot{}}
-		if found, ok := goalOutlook(attention, a); ok {
-			seen := math.Round(found.seenWithin3s*100) / 100
+		if found, ok := gaze.GoalOutlook(attention, a); ok {
+			seen := math.Round(found.SeenWithin3s*100) / 100
 			entry.SeenWithin3s = &seen
-			entry.Ahead = toSpots(found.ahead)
-			allAhead = append(allAhead, found.ahead...)
+			entry.Ahead = toSpots(found.Ahead)
+			allAhead = append(allAhead, found.Ahead...)
 		}
 		areas = append(areas, a)
 		result.Goals = append(result.Goals, entry)
 	}
 
 	if *out != "" {
-		if err := writeOverlay(*out, picture, attention, areas, allAhead); err != nil {
+		if err := gaze.WritePNG(*out, gaze.Overlay(picture, attention, overlayOpacity, areas, allAhead)); err != nil {
 			return fmt.Errorf("画像を書き出せません: %w", err)
 		}
 	}

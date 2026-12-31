@@ -14,28 +14,30 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/hashrock/gaze-it/cli/gaze"
 )
 
 type expectedPoint struct{ X, Y float64 }
 
-func samePoints(t *testing.T, name string, got []point, want []expectedPoint) {
+func samePoints(t *testing.T, name string, got []gaze.Point, want []expectedPoint) {
 	t.Helper()
 	if len(got) != len(want) {
 		t.Fatalf("%s: %d か所、期待は %d か所", name, len(got), len(want))
 	}
 	for i := range got {
-		if math.Hypot(got[i].x-want[i].X, got[i].y-want[i].Y) > 1e-9 {
+		if math.Hypot(got[i].X-want[i].X, got[i].Y-want[i].Y) > 1e-9 {
 			t.Errorf("%s[%d]: %v、期待は %v", name, i, got[i], want[i])
 		}
 	}
 }
 
-func samePlane(t *testing.T, name string, got plane, want []float64) {
+func samePlane(t *testing.T, name string, got gaze.Plane, want []float64) {
 	t.Helper()
-	if len(got.data) != len(want) {
-		t.Fatalf("%s: %d マス、期待は %d マス", name, len(got.data), len(want))
+	if len(got.Data) != len(want) {
+		t.Fatalf("%s: %d マス、期待は %d マス", name, len(got.Data), len(want))
 	}
-	for i, v := range got.data {
+	for i, v := range got.Data {
 		if math.Abs(float64(v)-want[i]) > 1e-5 {
 			t.Fatalf("%s のマス %d: %v、期待は %v", name, i, v, want[i])
 		}
@@ -78,23 +80,23 @@ func Testブラウザとおなじ結果を出す(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	img := rgbImage{640, 400, rgb}
-	attention := estimateAttention(img)
+	img := gaze.RGBImage{Width: 640, Height: 400, Data: rgb}
+	attention := gaze.EstimateAttention(img)
 	samePlane(t, "見られやすさ", attention, want.Attention)
-	samePlane(t, "目立ち方", estimateSalience(img), want.Salience)
-	samePoints(t, "visitOrder", visitOrder(attention), want.VisitOrder)
+	samePlane(t, "目立ち方", gaze.EstimateSalience(img), want.Salience)
+	samePoints(t, "visitOrder", gaze.VisitOrder(attention), want.VisitOrder)
 	for _, g := range want.Goals {
-		got, ok := goalOutlook(attention, area{g.Area.Left, g.Area.Top, g.Area.Right, g.Area.Bottom})
+		got, ok := gaze.GoalOutlook(attention, gaze.Area{Left: g.Area.Left, Top: g.Area.Top, Right: g.Area.Right, Bottom: g.Area.Bottom})
 		if ok != (g.Outlook != nil) {
 			t.Fatalf("%s: 推定できたか = %v", g.Name, ok)
 		}
 		if !ok {
 			continue
 		}
-		if math.Abs(got.seenWithin3s-g.Outlook.SeenWithin3s) > 1e-6 {
-			t.Errorf("%s: %v、期待は %v", g.Name, got.seenWithin3s, g.Outlook.SeenWithin3s)
+		if math.Abs(got.SeenWithin3s-g.Outlook.SeenWithin3s) > 1e-6 {
+			t.Errorf("%s: %v、期待は %v", g.Name, got.SeenWithin3s, g.Outlook.SeenWithin3s)
 		}
-		samePoints(t, g.Name, got.ahead, g.Outlook.Ahead)
+		samePoints(t, g.Name, got.Ahead, g.Outlook.Ahead)
 	}
 }
 
@@ -144,7 +146,7 @@ func Test元の画像の画素でゴールを受け取り場所を返す(t *test
 	if got.Goals[1].SeenWithin3s != nil {
 		t.Errorf("何もない場所を推定した: %v", *got.Goals[1].SeenWithin3s)
 	}
-	written, err := readPicture(overlay)
+	written, err := gaze.ReadPicture(overlay)
 	if err != nil || written.Rect.Dx() != 1280 || written.Rect.Dy() != 800 {
 		t.Errorf("重ねた画像が元と同じ大きさでない: %v", err)
 	}
@@ -192,16 +194,16 @@ func Test同じ色の部品だけを数える(t *testing.T) {
 	}
 
 	for _, c := range []struct {
-		target area
+		target gaze.Area
 		want   []image.Point
 	}{
-		{area{100. / 900, 100. / 600, 180. / 900, 130. / 600}, []image.Point{{223, 115}, {640, 415}}},
-		{area{100. / 900, 300. / 600, 180. / 900, 330. / 600}, []image.Point{{340, 315}}},
+		{gaze.Area{Left: 100. / 900, Top: 100. / 600, Right: 180. / 900, Bottom: 130. / 600}, []image.Point{{223, 115}, {640, 415}}},
+		{gaze.Area{Left: 100. / 900, Top: 300. / 600, Right: 180. / 900, Bottom: 330. / 600}, []image.Point{{340, 315}}},
 	} {
 		found := newSearchScreen(picture).sameColorAs(c.target)
 		for _, want := range c.want {
-			if !slices.ContainsFunc(found, func(a area) bool {
-				return math.Hypot((a.left+a.right)*450-float64(want.X), (a.top+a.bottom)*300-float64(want.Y)) < 5
+			if !slices.ContainsFunc(found, func(a gaze.Area) bool {
+				return math.Hypot((a.Left+a.Right)*450-float64(want.X), (a.Top+a.Bottom)*300-float64(want.Y)) < 5
 			}) {
 				t.Errorf("%v の候補がない: %v", want, found)
 			}
@@ -218,7 +220,7 @@ func Test同じ色がほかに多いほど目標は目立たない(t *testing.T)
 		draw.Draw(picture, image.Rect(x, y, x+80, y+30), image.NewUniform(c), image.Point{}, draw.Src)
 	}
 	draw.Draw(picture, picture.Rect, image.White, image.Point{}, draw.Src)
-	target := area{100. / 900, 100. / 600, 180. / 900, 130. / 600}
+	target := gaze.Area{Left: 100. / 900, Top: 100. / 600, Right: 180. / 900, Bottom: 130. / 600}
 	standout := func() float64 { return newSearchScreen(picture).standout(target) }
 	blue := color.RGBA{30, 80, 160, 255}
 	fill(100, 100, blue)
@@ -233,12 +235,12 @@ func Test同じ色がほかに多いほど目標は目立たない(t *testing.T)
 }
 
 func Test刺激を役割ごとに分け重なりは後の役割に入れる(t *testing.T) {
-	salience := newPlane(4, 1)
-	copy(salience.data, []float32{1, 1, 2, 4})
+	salience := gaze.Plane{Width: 4, Height: 1, Data: make([]float32, 4)}
+	copy(salience.Data, []float32{1, 1, 2, 4})
 	roles, unassigned, ok := divideBudget(salience, []region{
-		{"作品", area{0, 0, 0.75, 1}},
-		{"操作", area{0.5, 0, 0.75, 1}},
-		{"作品", area{0.875, 0, 1, 1}},
+		{"作品", gaze.Area{Left: 0, Top: 0, Right: 0.75, Bottom: 1}},
+		{"操作", gaze.Area{Left: 0.5, Top: 0, Right: 0.75, Bottom: 1}},
+		{"作品", gaze.Area{Left: 0.875, Top: 0, Right: 1, Bottom: 1}},
 	})
 	if !ok || len(roles) != 2 {
 		t.Fatalf("役割が 2 つにまとまらない: %+v", roles)
@@ -246,7 +248,7 @@ func Test刺激を役割ごとに分け重なりは後の役割に入れる(t *t
 	if roles[0] != (rolePortion{"作品", portion{0.5, 0.625}}) || roles[1] != (rolePortion{"操作", portion{0.25, 0.25}}) || unassigned != (portion{0.25, 0.125}) {
 		t.Errorf("内訳が違う: %+v 役割なし %+v", roles, unassigned)
 	}
-	if _, _, ok := divideBudget(newPlane(4, 1), nil); ok {
+	if _, _, ok := divideBudget(gaze.Plane{Width: 4, Height: 1, Data: make([]float32, 4)}, nil); ok {
 		t.Error("刺激のない画面で内訳を出した")
 	}
 }
@@ -261,7 +263,7 @@ func Test大事な順と強さの食い違う組をすべて挙げる(t *testing
 	fill(110, 210, 100, 30, color.Black)
 	fill(110, 310, 100, 40, color.Black)
 	path := filepath.Join(t.TempDir(), "items.png")
-	if err := writePNG(path, picture); err != nil {
+	if err := gaze.WritePNG(path, picture); err != nil {
 		t.Fatal(err)
 	}
 	line, button, bigger := "線=100,100,120,22", "ボタン=110,210,100,30", "大きいボタン=100,300,120,60"

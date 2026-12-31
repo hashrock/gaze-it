@@ -8,6 +8,8 @@ import (
 	"io"
 	"math"
 	"slices"
+
+	"github.com/hashrock/gaze-it/cli/gaze"
 )
 
 const rankUsage = `使い方: gaze-it rank <画像> --item 名前=x,y,幅,高さ --item 名前=x,y,幅,高さ [--item ...] [--json]
@@ -63,12 +65,12 @@ func runRank(args []string, stdout io.Writer) error {
 		return fmt.Errorf("画像 1 枚と、--item を 2 つ以上指定してください\n\n%s", rankUsage)
 	}
 
-	picture, err := readPicture(paths[0])
+	picture, err := gaze.ReadPicture(paths[0])
 	if err != nil {
 		return fmt.Errorf("画像を読めません: %w", err)
 	}
 	width, height := picture.Rect.Dx(), picture.Rect.Dy()
-	img := average(picture, wholePixels(width, width), wholePixels(height, height))
+	img := gaze.ShrinkCrisply(picture, width, height)
 	result := rankReport{Width: width, Height: height}
 	for _, w := range wanted {
 		if w.name == "" || slices.ContainsFunc(result.Items, func(i rankItem) bool { return i.Name == w.name }) {
@@ -77,7 +79,7 @@ func runRank(args []string, stdout io.Writer) error {
 		if _, err := w.within(width, height); err != nil {
 			return err
 		}
-		strength, ok := img.strength(w.box)
+		strength, ok := strengthOf(img, w.box)
 		if !ok {
 			return fmt.Errorf("「%s」が画像全体を囲んでいるので、まわりと比べられません", w.name)
 		}
@@ -125,15 +127,15 @@ func findMismatches(items []rankItem) []mismatch {
 	return found
 }
 
-// strength は、まわりの色との違い × 線の太さ。塗りは太い線とみなす。まわりがなければ ok が false になる。
-func (m rgbImage) strength(b box) (value float64, ok bool) {
-	screen := image.Rect(0, 0, m.width, m.height)
+// strengthOf は、まわりの色との違い × 線の太さ。塗りは太い線とみなす。まわりがなければ ok が false になる。
+func strengthOf(m gaze.RGBImage, b box) (value float64, ok bool) {
+	screen := image.Rect(0, 0, m.Width, m.Height)
 	inside := image.Rect(int(b.X), int(b.Y), int(math.Ceil(b.X+b.Width)), int(math.Ceil(b.Y+b.Height))).Intersect(screen)
 	window := inside.Inset(-aroundItem).Intersect(screen)
 	if window == inside {
 		return 0, false
 	}
-	around := m.mainColor(window, func(at int) bool { return !image.Pt(at%m.width, at/m.width).In(inside) })
+	around := mainColor(m, window, func(at int) bool { return !image.Pt(at%m.Width, at/m.Width).In(inside) })
 
 	// 縁に 1 画素の余白をつけ、枠の端で切れた塗りにも輪郭を作る
 	w, h := inside.Dx()+2, inside.Dy()+2
@@ -141,8 +143,8 @@ func (m rgbImage) strength(b box) (value float64, ok bool) {
 	var most float64
 	for y := range inside.Dy() {
 		for x := range inside.Dx() {
-			i := ((inside.Min.Y+y)*m.width + inside.Min.X + x) * 3
-			d := toLab(float64(m.data[i]), float64(m.data[i+1]), float64(m.data[i+2])).distance(around)
+			i := ((inside.Min.Y+y)*m.Width + inside.Min.X + x) * 3
+			d := toLab(float64(m.Data[i]), float64(m.Data[i+1]), float64(m.Data[i+2])).distance(around)
 			if d >= 3 {
 				ink[(y+1)*w+x+1] = d
 				most = math.Max(most, d)
@@ -170,7 +172,7 @@ func (m rgbImage) strength(b box) (value float64, ok bool) {
 			outline += math.Hypot(ink[at+1]-ink[at], ink[at+w]-ink[at])
 		}
 	}
-	stroke := 2 * area / outline * strengthLongSide / float64(max(m.width, m.height))
+	stroke := 2 * area / outline * strengthLongSide / float64(max(m.Width, m.Height))
 	return contrast * math.Min(1, stroke/fullStroke), true
 }
 

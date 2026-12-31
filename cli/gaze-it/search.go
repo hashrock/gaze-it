@@ -7,6 +7,8 @@ import (
 	"image"
 	"io"
 	"math"
+
+	"github.com/hashrock/gaze-it/cli/gaze"
 )
 
 const searchUsage = `使い方: gaze-it search <画像> --target 名前=x,y,幅,高さ [--target ...] [--json] [--out 重ねた画像.png]
@@ -57,14 +59,14 @@ func runSearch(args []string, stdout io.Writer) error {
 		return fmt.Errorf("画像 1 枚と、--target を 1 つ以上指定してください\n\n%s", searchUsage)
 	}
 
-	picture, err := readPicture(paths[0])
+	picture, err := gaze.ReadPicture(paths[0])
 	if err != nil {
 		return fmt.Errorf("画像を読めません: %w", err)
 	}
 	width, height := picture.Rect.Dx(), picture.Rect.Dy()
 	screen := newSearchScreen(picture)
 	result := searchReport{Width: width, Height: height}
-	var targets, candidates []area
+	var targets, candidates []gaze.Area
 	for i, w := range wanted {
 		if w.name == "" {
 			w.name = fmt.Sprintf("目標%d", i+1)
@@ -77,9 +79,9 @@ func runSearch(args []string, stdout io.Writer) error {
 		entry := targetReport{Name: w.name, Box: w.box, SameColor: len(found), Candidates: []box{},
 			Standout: math.Round(screen.standout(target)*10) / 10}
 		for _, a := range found {
-			left, top := math.Round(a.left*float64(width)), math.Round(a.top*float64(height))
+			left, top := math.Round(a.Left*float64(width)), math.Round(a.Top*float64(height))
 			entry.Candidates = append(entry.Candidates, box{left, top,
-				math.Round(a.right*float64(width)) - left, math.Round(a.bottom*float64(height)) - top})
+				math.Round(a.Right*float64(width)) - left, math.Round(a.Bottom*float64(height)) - top})
 		}
 		result.Targets = append(result.Targets, entry)
 		targets = append(targets, target)
@@ -87,14 +89,14 @@ func runSearch(args []string, stdout io.Writer) error {
 	}
 
 	if *out != "" {
-		marked := clonePicture(picture)
+		marked := gaze.ClonePicture(picture)
 		for _, a := range candidates {
-			paintFrame(marked, a, heatColor)
+			gaze.PaintFrame(marked, a, gaze.HeatColor)
 		}
 		for _, a := range targets {
-			paintFrame(marked, a, goalColor)
+			gaze.PaintFrame(marked, a, gaze.GoalColor)
 		}
-		if err := writePNG(*out, marked); err != nil {
+		if err := gaze.WritePNG(*out, marked); err != nil {
 			return fmt.Errorf("画像を書き出せません: %w", err)
 		}
 	}
@@ -121,7 +123,7 @@ type searchPart struct {
 }
 
 type searchScreen struct {
-	img   rgbImage
+	img   gaze.RGBImage
 	lab   []labColor
 	parts []searchPart
 	page  labColor
@@ -133,40 +135,40 @@ func newSearchScreen(picture *image.RGBA) searchScreen {
 	width, height := picture.Rect.Dx(), picture.Rect.Dy()
 	scale := math.Min(1, searchLongSide/float64(max(width, height)))
 	fit := func(side int) int { return max(1, int(math.RoundToEven(float64(side)*scale))) }
-	s := searchScreen{img: average(picture, wholePixels(width, fit(width)), wholePixels(height, fit(height)))}
-	s.lab = make([]labColor, s.img.width*s.img.height)
+	s := searchScreen{img: gaze.ShrinkCrisply(picture, fit(width), fit(height))}
+	s.lab = make([]labColor, s.img.Width*s.img.Height)
 	for i := range s.lab {
-		s.lab[i] = toLab(float64(s.img.data[i*3]), float64(s.img.data[i*3+1]), float64(s.img.data[i*3+2]))
+		s.lab[i] = toLab(float64(s.img.Data[i*3]), float64(s.img.Data[i*3+1]), float64(s.img.Data[i*3+2]))
 	}
-	s.page = s.img.mainColor(s.bounds(), nil)
+	s.page = mainColor(s.img, s.bounds(), nil)
 	s.surround = s.blurred()
 	_, regions := s.partMask().label()
 	for _, r := range regions {
 		if min(r.bounds.Dx(), r.bounds.Dy()) >= minPart {
-			s.parts = append(s.parts, searchPart{r.bounds, s.img.mainColor(r.bounds, nil)})
+			s.parts = append(s.parts, searchPart{r.bounds, mainColor(s.img, r.bounds, nil)})
 		}
 	}
 	return s
 }
 
-func (s searchScreen) bounds() image.Rectangle { return image.Rect(0, 0, s.img.width, s.img.height) }
+func (s searchScreen) bounds() image.Rectangle { return image.Rect(0, 0, s.img.Width, s.img.Height) }
 
-func (s searchScreen) pixelsOf(a area) image.Rectangle {
-	w, h := float64(s.img.width), float64(s.img.height)
-	left, top := int(a.left*w), int(a.top*h)
-	return image.Rect(left, top, max(left+1, int(math.Ceil(a.right*w))), max(top+1, int(math.Ceil(a.bottom*h)))).Intersect(s.bounds())
+func (s searchScreen) pixelsOf(a gaze.Area) image.Rectangle {
+	w, h := float64(s.img.Width), float64(s.img.Height)
+	left, top := int(a.Left*w), int(a.Top*h)
+	return image.Rect(left, top, max(left+1, int(math.Ceil(a.Right*w))), max(top+1, int(math.Ceil(a.Bottom*h)))).Intersect(s.bounds())
 }
 
 // standout は、目標に近い色ほど強めた、すぐまわりとの色の差。目標の平均が画面の平均の何倍か。
-func (s searchScreen) standout(target area) float64 {
+func (s searchScreen) standout(target gaze.Area) float64 {
 	inTarget := s.pixelsOf(target)
-	color := s.img.mainColor(inTarget, nil)
+	color := mainColor(s.img, inTarget, nil)
 	var inside, all float64
 	for at, c := range s.lab {
 		fromTarget := c.distance(color) / sameColor
 		v := math.Exp(-fromTarget*fromTarget/2) * c.distance(s.surround[at])
 		all += v
-		if image.Pt(at%s.img.width, at/s.img.width).In(inTarget) {
+		if image.Pt(at%s.img.Width, at/s.img.Width).In(inTarget) {
 			inside += v
 		}
 	}
@@ -178,7 +180,7 @@ func (s searchScreen) standout(target area) float64 {
 
 // blurred は、縦横 surroundRadius 画素までの平均の色。端の外は最も近い画素で延長する。
 func (s searchScreen) blurred() []labColor {
-	w, h := s.img.width, s.img.height
+	w, h := s.img.Width, s.img.Height
 	along := func(from []labColor, neighbor func(x, y, offset int) int) []labColor {
 		out := make([]labColor, len(from))
 		for at := range out {
@@ -195,11 +197,11 @@ func (s searchScreen) blurred() []labColor {
 }
 
 // sameColorAs は、主な色が目標と同じ部品と、目標の色で塗られた領域を合わせる。重なりは 1 個にする。
-func (s searchScreen) sameColorAs(target area) []area {
-	w, h := float64(s.img.width), float64(s.img.height)
-	left, top, right, bottom := target.left*w, target.top*h, target.right*w, target.bottom*h
+func (s searchScreen) sameColorAs(target gaze.Area) []gaze.Area {
+	w, h := float64(s.img.Width), float64(s.img.Height)
+	left, top, right, bottom := target.Left*w, target.Top*h, target.Right*w, target.Bottom*h
 	inTarget := s.pixelsOf(target)
-	color := s.img.mainColor(inTarget, nil)
+	color := mainColor(s.img, inTarget, nil)
 
 	var found []image.Rectangle
 	for _, p := range s.parts {
@@ -224,16 +226,16 @@ func (s searchScreen) sameColorAs(target area) []area {
 			}
 		}
 	}
-	areas := make([]area, len(found))
+	areas := make([]gaze.Area, len(found))
 	for i, b := range found {
-		areas[i] = area{float64(b.Min.X) / w, float64(b.Min.Y) / h, float64(b.Max.X) / w, float64(b.Max.Y) / h}
+		areas[i] = gaze.Area{Left: float64(b.Min.X) / w, Top: float64(b.Min.Y) / h, Right: float64(b.Max.X) / w, Bottom: float64(b.Max.Y) / h}
 	}
 	return areas
 }
 
 // paintedRegions は、1 色で塗られ、ふちがはっきりした領域。写真の一部のように色がなだらかに変わるものは除く。
 func (s searchScreen) paintedRegions(color labColor, except image.Rectangle) []image.Rectangle {
-	near := newMask(s.img.width, s.img.height)
+	near := newMask(s.img.Width, s.img.Height)
 	for i, c := range s.lab {
 		inTarget := image.Pt(i%near.width, i/near.width).In(except)
 		near.data[i] = !inTarget && c.distance(color) < sameColor
@@ -246,7 +248,7 @@ func (s searchScreen) paintedRegions(color labColor, except image.Rectangle) []i
 			continue
 		}
 		member := func(at int) bool { return labels[at] == i+1 }
-		main := s.img.mainColor(b, member)
+		main := mainColor(s.img, b, member)
 		flat := s.fraction(b, member, func(at int) bool { return s.lab[at].distance(main) < 3 })
 		window := b.Inset(-2).Intersect(s.bounds())
 		// 領域からちょうど 2 画素離れたふち
@@ -264,7 +266,7 @@ func (s searchScreen) fraction(b image.Rectangle, member, matches func(at int) b
 	var all, matched float64
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
-			at := y*s.img.width + x
+			at := y*s.img.Width + x
 			if !member(at) {
 				continue
 			}
@@ -282,12 +284,12 @@ func (s searchScreen) fraction(b image.Rectangle, member, matches func(at int) b
 
 // stepsTo は、上下左右に何歩で領域に届くか。2 歩で届かなければ 3。
 func (s searchScreen) stepsTo(at int, window image.Rectangle, member func(at int) bool) int {
-	x, y := at%s.img.width, at/s.img.width
+	x, y := at%s.img.Width, at/s.img.Width
 	nearest := 3
 	for dy := -2; dy <= 2; dy++ {
 		for dx := -2; dx <= 2; dx++ {
 			steps := max(dx, -dx) + max(dy, -dy)
-			if steps < nearest && image.Pt(x+dx, y+dy).In(window) && member((y+dy)*s.img.width+x+dx) {
+			if steps < nearest && image.Pt(x+dx, y+dy).In(window) && member((y+dy)*s.img.Width+x+dx) {
 				nearest = steps
 			}
 		}
@@ -296,16 +298,16 @@ func (s searchScreen) stepsTo(at int, window image.Rectangle, member func(at int
 }
 
 // mainColor は、最も多い色。16 段階に丸めて最も多い組を選び、その平均を返す。
-func (m rgbImage) mainColor(b image.Rectangle, member func(at int) bool) labColor {
+func mainColor(m gaze.RGBImage, b image.Rectangle, member func(at int) bool) labColor {
 	var counts [4096]int
 	var sums [4096][3]int
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
-			at := y*m.width + x
+			at := y*m.Width + x
 			if member != nil && !member(at) {
 				continue
 			}
-			r, g, b := int(m.data[at*3]), int(m.data[at*3+1]), int(m.data[at*3+2])
+			r, g, b := int(m.Data[at*3]), int(m.Data[at*3+1]), int(m.Data[at*3+2])
 			key := r>>4<<8 | g>>4<<4 | b>>4
 			counts[key]++
 			sums[key][0] += r
@@ -327,7 +329,7 @@ func (m rgbImage) mainColor(b image.Rectangle, member func(at int) bool) labColo
 func (s searchScreen) partMask() mask {
 	// 縁の外は空とみなす。閉じる処理が縁で欠けないよう、つなぐ距離より広く余白をとる
 	const gap, pad = 6, 7
-	w, h := s.img.width, s.img.height
+	w, h := s.img.Width, s.img.Height
 	edges := newMask(w+2*pad, h+2*pad)
 	mark := func(at int) { edges.data[(at/w+pad)*edges.width+at%w+pad] = true }
 	for at := range s.lab {

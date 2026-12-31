@@ -1,8 +1,8 @@
-package main
+package gaze
 
 import "math"
 
-// 目立ち方(Itti–Koch)の計算は ../../web/src/saliency/saliency.ts と同じ。`gaze-it budget` だけで使う。
+// 目立ち方(Itti–Koch)の計算は ../../web/src/saliency/saliency.ts と同じ。`gaze-it budget` と Mac アプリで使う。
 
 const (
 	pyramidTop         = 8
@@ -18,15 +18,15 @@ var (
 	gaborFilters    = newGaborFilters()
 )
 
-// estimateSalience は、明るさ・色・線の向きがまわりと違う度合い。最大は 1。
-func estimateSalience(img rgbImage) plane {
+// EstimateSalience は、明るさ・色・線の向きがまわりと違う度合い。最大は 1。
+func EstimateSalience(img RGBImage) Plane {
 	intensity, redGreen, blueYellow := earlyFeatures(img)
 	pyramid := gaussianPyramid(intensity)
 
 	color := sumPlanes(centerSurround(gaussianPyramid(redGreen)), centerSurround(gaussianPyramid(blueYellow)))
-	var orientations []plane
+	var orientations []Plane
 	for _, filter := range gaborFilters {
-		energy := make([]plane, len(pyramid))
+		energy := make([]Plane, len(pyramid))
 		for level := centerLevels[0]; level < len(pyramid); level++ {
 			energy[level] = filter.energy(pyramid[level])
 		}
@@ -39,23 +39,23 @@ func estimateSalience(img rgbImage) plane {
 		promoteUniquePeaks(sumPlanes(orientations...), 0),
 	)
 	if max := float64(total.max()); max > 0 {
-		for i, v := range total.data {
-			total.data[i] = float32(float64(v) / max)
+		for i, v := range total.Data {
+			total.Data[i] = float32(float64(v) / max)
 		}
 	}
 	return total
 }
 
-func earlyFeatures(img rgbImage) (intensity, redGreen, blueYellow plane) {
-	intensity = newPlane(img.width, img.height)
-	redGreen = newPlane(img.width, img.height)
-	blueYellow = newPlane(img.width, img.height)
-	channel := func(i, c int) float64 { return float64(img.data[i*3+c]) }
-	for i := range intensity.data {
-		intensity.data[i] = float32((channel(i, 0) + channel(i, 1) + channel(i, 2)) / 765)
+func earlyFeatures(img RGBImage) (intensity, redGreen, blueYellow Plane) {
+	intensity = newPlane(img.Width, img.Height)
+	redGreen = newPlane(img.Width, img.Height)
+	blueYellow = newPlane(img.Width, img.Height)
+	channel := func(i, c int) float64 { return float64(img.Data[i*3+c]) }
+	for i := range intensity.Data {
+		intensity.Data[i] = float32((channel(i, 0) + channel(i, 1) + channel(i, 2)) / 765)
 	}
 	hueVisibleAbove := float64(intensity.max()) / 10
-	for i, v := range intensity.data {
+	for i, v := range intensity.Data {
 		if float64(v) <= hueVisibleAbove {
 			continue
 		}
@@ -65,22 +65,22 @@ func earlyFeatures(img rgbImage) (intensity, redGreen, blueYellow plane) {
 		green := math.Max(0, g-(r+b)/2)
 		blue := math.Max(0, b-(r+g)/2)
 		yellow := math.Max(0, (r+g)/2-math.Abs(r-g)/2-b)
-		redGreen.data[i] = float32(red - green)
-		blueYellow.data[i] = float32(blue - yellow)
+		redGreen.Data[i] = float32(red - green)
+		blueYellow.Data[i] = float32(blue - yellow)
 	}
 	return intensity, redGreen, blueYellow
 }
 
 // centerSurround は、細かい階層と粗い階層の差を正規化し、全階層分を足し合わせる。
-func centerSurround(pyramid []plane) plane {
-	var contrasts []plane
+func centerSurround(pyramid []Plane) Plane {
+	var contrasts []Plane
 	for _, level := range centerLevels {
 		center := pyramid[level]
 		for _, offset := range surroundOffsets {
-			surround := enlarge(pyramid[level+offset], 1<<offset, center.width, center.height)
-			contrast := newPlane(center.width, center.height)
-			for i, v := range center.data {
-				contrast.data[i] = float32(math.Abs(float64(v) - float64(surround.data[i])))
+			surround := enlarge(pyramid[level+offset], 1<<offset, center.Width, center.Height)
+			contrast := newPlane(center.Width, center.Height)
+			for i, v := range center.Data {
+				contrast.Data[i] = float32(math.Abs(float64(v) - float64(surround.Data[i])))
 			}
 			contrast = promoteUniquePeaks(contrast, negligibleContrast)
 			for range mapLevel - level {
@@ -93,8 +93,8 @@ func centerSurround(pyramid []plane) plane {
 }
 
 // promoteUniquePeaks は、突出した山が 1 つの地図を強め、似た山が並ぶ地図を弱める。
-func promoteUniquePeaks(p plane, negligible float64) plane {
-	out := newPlane(p.width, p.height)
+func promoteUniquePeaks(p Plane, negligible float64) Plane {
+	out := newPlane(p.Width, p.Height)
 	max := float64(p.max())
 	if max <= negligible {
 		return out
@@ -109,61 +109,61 @@ func promoteUniquePeaks(p plane, negligible float64) plane {
 		meanOfOthers = (sum/max - 1) / others
 	}
 	weight := (1 - meanOfOthers) * (1 - meanOfOthers)
-	for i, v := range p.data {
-		out.data[i] = float32(float64(v) / max * weight)
+	for i, v := range p.Data {
+		out.Data[i] = float32(float64(v) / max * weight)
 	}
 	return out
 }
 
-func sumPlanes(planes ...plane) plane {
-	out := newPlane(planes[0].width, planes[0].height)
+func sumPlanes(planes ...Plane) Plane {
+	out := newPlane(planes[0].Width, planes[0].Height)
 	for _, p := range planes {
-		for i, v := range p.data {
-			out.data[i] += v
+		for i, v := range p.Data {
+			out.Data[i] += v
 		}
 	}
 	return out
 }
 
 // clamped は、端の外を最も近い画素で延長する。
-func (p plane) clamped(x, y int) float64 {
-	return float64(p.data[min(p.height-1, max(0, y))*p.width+min(p.width-1, max(0, x))])
+func (p Plane) clamped(x, y int) float64 {
+	return float64(p.Data[min(p.Height-1, max(0, y))*p.Width+min(p.Width-1, max(0, x))])
 }
 
-func gaussianPyramid(base plane) []plane {
-	levels := []plane{base}
+func gaussianPyramid(base Plane) []Plane {
+	levels := []Plane{base}
 	for len(levels) <= pyramidTop {
 		levels = append(levels, halve(levels[len(levels)-1]))
 	}
 	return levels
 }
 
-func halve(p plane) plane {
+func halve(p Plane) Plane {
 	kernel := [4]float64{1. / 8, 3. / 8, 3. / 8, 1. / 8}
-	narrow := newPlane((p.width+1)/2, p.height)
-	for y := range narrow.height {
-		for x := range narrow.width {
+	narrow := newPlane((p.Width+1)/2, p.Height)
+	for y := range narrow.Height {
+		for x := range narrow.Width {
 			var sum float64
 			for k, weight := range kernel {
 				sum += float64(weight * p.clamped(2*x-1+k, y))
 			}
-			narrow.data[y*narrow.width+x] = float32(sum)
+			narrow.Data[y*narrow.Width+x] = float32(sum)
 		}
 	}
-	out := newPlane(narrow.width, (p.height+1)/2)
-	for y := range out.height {
-		for x := range out.width {
+	out := newPlane(narrow.Width, (p.Height+1)/2)
+	for y := range out.Height {
+		for x := range out.Width {
 			var sum float64
 			for k, weight := range kernel {
 				sum += float64(weight * narrow.clamped(x, 2*y-1+k))
 			}
-			out.data[y*out.width+x] = float32(sum)
+			out.Data[y*out.Width+x] = float32(sum)
 		}
 	}
 	return out
 }
 
-func enlarge(p plane, factor, width, height int) plane {
+func enlarge(p Plane, factor, width, height int) Plane {
 	out := newPlane(width, height)
 	for y := range height {
 		sy := (float64(y)+0.5)/float64(factor) - 0.5
@@ -175,7 +175,7 @@ func enlarge(p plane, factor, width, height int) plane {
 			fx := sx - float64(x0)
 			top := float64(p.clamped(x0, y0)*(1-fx)) + float64(p.clamped(x0+1, y0)*fx)
 			bottom := float64(p.clamped(x0, y0+1)*(1-fx)) + float64(p.clamped(x0+1, y0+1)*fx)
-			out.data[y*width+x] = float32(float64(top*(1-fy)) + float64(bottom*fy))
+			out.Data[y*width+x] = float32(float64(top*(1-fy)) + float64(bottom*fy))
 		}
 	}
 	return out
@@ -214,17 +214,17 @@ func newGaborFilters() []gabor {
 	return filters
 }
 
-func (f gabor) energy(p plane) plane {
-	out := newPlane(p.width, p.height)
-	for y := range p.height {
-		for x := range p.width {
+func (f gabor) energy(p Plane) Plane {
+	out := newPlane(p.Width, p.Height)
+	for y := range p.Height {
+		for x := range p.Width {
 			var even, odd float64
 			for i := range f.even {
 				v := p.clamped(x+i%gaborSize-gaborRadius, y+i/gaborSize-gaborRadius)
 				even += float64(float64(f.even[i]) * v)
 				odd += float64(float64(f.odd[i]) * v)
 			}
-			out.data[y*p.width+x] = float32(math.Hypot(even, odd))
+			out.Data[y*p.Width+x] = float32(math.Hypot(even, odd))
 		}
 	}
 	return out

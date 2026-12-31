@@ -8,6 +8,8 @@ import (
 	"io"
 	"math"
 	"slices"
+
+	"github.com/hashrock/gaze-it/cli/gaze"
 )
 
 const budgetUsage = `使い方: gaze-it budget <画像> --region 役割=x,y,幅,高さ [--region ...] [--json]
@@ -19,7 +21,7 @@ const budgetUsage = `使い方: gaze-it budget <画像> --region 役割=x,y,幅,
 
 type region struct {
 	role string
-	area area
+	area gaze.Area
 }
 
 type portion struct {
@@ -41,8 +43,8 @@ type budgetReport struct {
 }
 
 // divideBudget は、刺激と面積を役割ごとに合計する。刺激のない画面では ok が false になる。
-func divideBudget(salience plane, regions []region) (roles []rolePortion, unassigned portion, ok bool) {
-	width, height := salience.width*cellSize, salience.height*cellSize
+func divideBudget(salience gaze.Plane, regions []region) (roles []rolePortion, unassigned portion, ok bool) {
+	width, height := salience.Width*gaze.CellSize, salience.Height*gaze.CellSize
 	owner := make([]int, width*height) // 0 は役割なし
 	for _, r := range regions {
 		index := slices.IndexFunc(roles, func(p rolePortion) bool { return p.Role == r.role })
@@ -51,8 +53,8 @@ func divideBudget(salience plane, regions []region) (roles []rolePortion, unassi
 			roles = append(roles, rolePortion{Role: r.role})
 		}
 		pixel := func(ratio float64, side int) int { return int(math.Round(ratio * float64(side))) }
-		for y := pixel(r.area.top, height); y < pixel(r.area.bottom, height); y++ {
-			for x := pixel(r.area.left, width); x < pixel(r.area.right, width); x++ {
+		for y := pixel(r.area.Top, height); y < pixel(r.area.Bottom, height); y++ {
+			for x := pixel(r.area.Left, width); x < pixel(r.area.Right, width); x++ {
 				owner[y*width+x] = index + 1
 			}
 		}
@@ -61,7 +63,7 @@ func divideBudget(salience plane, regions []region) (roles []rolePortion, unassi
 	portions := make([]portion, len(roles)+1)
 	var total float64
 	for i, o := range owner {
-		v := float64(salience.data[i/width/cellSize*salience.width+i%width/cellSize])
+		v := float64(salience.Data[i/width/gaze.CellSize*salience.Width+i%width/gaze.CellSize])
 		portions[o].Share += v
 		portions[o].Area++
 		total += v
@@ -95,7 +97,7 @@ func runBudget(args []string, stdout io.Writer) error {
 		return fmt.Errorf("画像 1 枚と、--region を 1 つ以上指定してください\n\n%s", budgetUsage)
 	}
 
-	picture, err := readPicture(paths[0])
+	picture, err := gaze.ReadPicture(paths[0])
 	if err != nil {
 		return fmt.Errorf("画像を読めません: %w", err)
 	}
@@ -111,7 +113,7 @@ func runBudget(args []string, stdout io.Writer) error {
 		}
 		regions = append(regions, region{w.name, a})
 	}
-	roles, unassigned, ok := divideBudget(estimateSalience(toAnalysisImage(picture)), regions)
+	roles, unassigned, ok := divideBudget(gaze.EstimateSalience(gaze.ToAnalysisImage(picture)), regions)
 	if !ok {
 		return errors.New("画面に刺激がないので、内訳を出せません")
 	}
