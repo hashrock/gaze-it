@@ -3,7 +3,10 @@
     <radialGradient id="heat"><stop offset="0" stop-color="#e12814" stop-opacity=".9"/><stop offset="1" stop-color="#e12814" stop-opacity="0"/></radialGradient>
   </defs>
   <rect x="100" y="100" width="824" height="824" rx="186" fill="#f7f7f5"/>
-  <circle cx="512" cy="512" r="330" fill="url(#heat)"/>
-  <path d="M242 512c78-126 172-184 270-184s192 58 270 184c-78 126-172 184-270 184s-192-58-270-184z" fill="#fff" stroke="#171717" stroke-width="44" stroke-linejoin="round"/>
-  <circle cx="512" cy="512" r="96" fill="#2563eb"/>
+  <circle cx="366" cy="540" r="230" fill="url(#heat)"/>
+  <g fill="none" stroke="#171717" stroke-width="46" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="366" cy="540" r="118"/>
+    <circle cx="658" cy="540" r="118"/>
+    <path d="M478 512c20-22 48-22 68 0M252 500l46-146M772 500l-46-146"/>
+  </g>
 </svg>
