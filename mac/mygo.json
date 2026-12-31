@@ -1,0 +1,7 @@
+{
+  "name": "gaze-it",
+  "identifier": "io.github.hashrock.gaze-it",
+  "version": "0.1.0",
+  "out": "build",
+  "macos": { "infoPlist": { "LSUIElement": true } }
+}
