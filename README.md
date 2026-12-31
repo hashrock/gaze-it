@@ -14,6 +14,8 @@ pnpm dev
 
 ## Mac アプリ
 
+[ダウンロード](https://github.com/hashrock/gaze-it/releases/latest)(macOS 13 以降、Apple シリコン / Intel。署名と公証済み)
+
 メニューバーに常駐し、撮った画面をその場で点検する。画面と計算は Go だけで書き、[MyGo](https://mygo.run) で動かす。アイコンのメニューから、範囲・ウィンドウ・画面全体を撮る。初めて撮るときに、macOS の「画面収録」の許可がいる。
 
 ```sh
