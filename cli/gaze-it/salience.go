@@ -2,7 +2,7 @@ package main
 
 import "math"
 
-// 目立ち方(Itti–Koch)の計算は ../../src/saliency/saliency.ts と同じ。`gaze-it budget` だけで使う。
+// 目立ち方(Itti–Koch)の計算は ../../web/src/saliency/saliency.ts と同じ。`gaze-it budget` だけで使う。
 
 const (
 	pyramidTop         = 8

@@ -5,11 +5,12 @@ https://hashrock.github.io/gaze-it/
 UI のスクリーンショット 1 枚から、最初に目が行く場所と、まわりから浮いている場所を点検する。画像を開くと、見られやすい順に巡る一例を見せる。見つけてほしいものを囲むと、3 秒以内に見る人の割合と、それより先に目に入りそうな場所を出す。画像はブラウザの外に送らない。
 
 ```sh
+cd web
 pnpm install
 pnpm dev
 ```
 
-検査は `pnpm test`、本番ビルドは `pnpm build`。
+検査は `web` で `pnpm test`、本番ビルドは `pnpm build`。
 
 ## CLI
 

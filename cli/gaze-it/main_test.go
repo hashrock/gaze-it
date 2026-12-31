@@ -42,7 +42,7 @@ func samePlane(t *testing.T, name string, got plane, want []float64) {
 	}
 }
 
-// 期待値は TypeScript 版が作る(test/cliAgreement.test.ts)。
+// 期待値は TypeScript 版が作る(web/test/cliAgreement.test.ts)。
 func Testブラウザとおなじ結果を出す(t *testing.T) {
 	file, err := os.Open("testdata/screen-640x400.rgb.gz")
 	if err != nil {

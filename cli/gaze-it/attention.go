@@ -2,8 +2,8 @@ package main
 
 import "math"
 
-// 見られやすさの計算は ../../src/saliency と同じ。変えるときは両方を変え、
-// testdata/expected.json を `pnpm test -u` で作り直す。
+// 見られやすさの計算は ../../web/src/saliency と同じ。変えるときは両方を変え、
+// testdata/expected.json を web で `pnpm test -u` を実行して作り直す。
 
 const (
 	cellSize     = 16
