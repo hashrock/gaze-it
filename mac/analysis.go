@@ -15,8 +15,10 @@ const heatOpacity = 0.75
 // shot は、撮った画面か開いた画像。解析が終わるまで layers は nil。
 type shot struct {
 	picture *image.RGBA
-	bitmap  *ui.Bitmap
-	layers  *layers
+	// size は、等倍で見せるときの大きさ。Retina の画面では画素の半分
+	size   image.Point
+	bitmap *ui.Bitmap
+	layers *layers
 }
 
 type layer struct {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image"
 	"math"
 	"strconv"
 	"time"
@@ -64,8 +65,8 @@ func (st *stage) view() {
 }
 
 // fitted は、box の中央に、縦横比を保って収めた画像の場所。元の大きさより拡大しない。
-func fitted(box ui.Rect, width, height int) ui.Rect {
-	w, h := float32(width), float32(height)
+func fitted(box ui.Rect, size image.Point) ui.Rect {
+	w, h := float32(size.X), float32(size.Y)
 	scale := min(1, box.W/w, box.H/h)
 	return ui.Rect{X: box.X + (box.W-w*scale)/2, Y: box.Y + (box.H-h*scale)/2, W: w * scale, H: h * scale}
 }
@@ -77,7 +78,7 @@ func (st *stage) point(event ui.PointerEvent) {
 		return
 	}
 	bounds := st.element.Bounds()
-	picture := fitted(ui.Rect{W: bounds.W, H: bounds.H}, current.picture.Rect.Dx(), current.picture.Rect.Dy())
+	picture := fitted(ui.Rect{W: bounds.W, H: bounds.H}, current.size)
 	at := gaze.Point{
 		X: clampRatio((event.X - picture.X) / picture.W),
 		Y: clampRatio((event.Y - picture.Y) / picture.H),
@@ -122,7 +123,7 @@ func (st *stage) draw(p *ui.Painter, box ui.Rect) {
 	if current == nil {
 		return
 	}
-	picture := fitted(box, current.picture.Rect.Dx(), current.picture.Rect.Dy())
+	picture := fitted(box, current.size)
 	p.Clip(picture, 8, func() {
 		p.Image(current.bitmap, picture, ui.FillBox)
 		if current.layers == nil {

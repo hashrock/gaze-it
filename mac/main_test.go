@@ -43,6 +43,7 @@ func testApp() *app {
 	nothing := func() {}
 	a.capture = func(captureKind) {}
 	a.open, a.paste, a.save, a.hide = nothing, nothing, nothing, nothing
+	a.resize = nothing
 	a.openFile = func(string) {}
 	return a
 }
@@ -54,7 +55,7 @@ func onPicture(t *testing.T, tt *ui.Tester, x, y float32) ui.Point {
 	if !ok {
 		t.Fatal("画像が出ていない")
 	}
-	picture := fitted(box, 1280, 800)
+	picture := fitted(box, image.Pt(1280, 800))
 	return ui.Point{X: picture.X + x*picture.W, Y: picture.Y + y*picture.H}
 }
 
@@ -70,12 +71,11 @@ func snapshot(t *testing.T, tt *ui.Tester, name string) {
 func Test囲むと見る人の割合を出しクリックで消える(t *testing.T) {
 	a := testApp()
 	tt := ui.NewTester(a.body, 1080, 760)
-	snapshot(t, tt, "welcome")
-	a.load(screen())
+	a.load(screen(), 1)
 	tt.Advance(10 * time.Second)
 	snapshot(t, tt, "tour")
-	if !tt.HasText("人が見そうな順の一例です") {
-		t.Fatalf("巡る順の説明がない: %q", tt.Texts())
+	if !tt.HasText("ドラッグで囲む") {
+		t.Fatalf("囲み方の説明がない: %q", tt.Texts())
 	}
 
 	tt.Drag(onPicture(t, tt, 0.77, 0.73), onPicture(t, tt, 0.87, 0.82))
@@ -83,10 +83,13 @@ func Test囲むと見る人の割合を出しクリックで消える(t *testing
 	if goal == nil || math.Abs(goal.Left-0.77) > 0.01 || math.Abs(goal.Bottom-0.82) > 0.01 {
 		t.Fatalf("囲んだ場所が違う: %+v", goal)
 	}
-	if !tt.HasText("3 秒以内に見る人は") || !tt.HasText("先に目に入りそうです") {
+	if !tt.HasText("3 秒以内に見る人は") || !tt.HasText("先に目に入りそう") {
 		t.Errorf("結果が違う: %q", tt.Texts())
 	}
-	if err := tt.Click("順位を変えるには"); err != nil {
+	if err := tt.Click("その他"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("読み方と直し方"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("左上に寄せる") {
@@ -110,9 +113,9 @@ func Test囲むと見る人の割合を出しクリックで消える(t *testing
 func Test浮いている場所では囲めない(t *testing.T) {
 	a := testApp()
 	tt := ui.NewTester(a.body, 1080, 760)
-	a.load(screen())
+	a.load(screen(), 1)
 	tt.Frame()
-	if err := tt.Click(views[viewSalience].name); err != nil {
+	if err := tt.Click(viewNames[viewSalience]); err != nil {
 		t.Fatal(err)
 	}
 	snapshot(t, tt, "salience")
@@ -120,7 +123,7 @@ func Test浮いている場所では囲めない(t *testing.T) {
 	if a.goal.Peek() != nil {
 		t.Error("囲めてしまう")
 	}
-	if !tt.HasText("飾りや広告") {
+	if !tt.HasText("押してほしいものだけ") {
 		t.Errorf("読み方が違う: %q", tt.Texts())
 	}
 }
@@ -130,8 +133,8 @@ func Test後から開いた画像の結果だけを出す(t *testing.T) {
 	var waiting []func()
 	a.background = func(work func()) { waiting = append(waiting, work) }
 	first, second := screen(), screen()
-	a.load(first)
-	a.load(second)
+	a.load(first, 1)
+	a.load(second, 1)
 	waiting[0]()
 	if a.shot.Peek().layers != nil {
 		t.Error("前の画像の結果を出した")
@@ -203,15 +206,15 @@ func Test常駐して撮り保存する(t *testing.T) {
 
 	result = errors.New("壊れた")
 	mygo.RunOnMain(func() { d.capture(captureArea) })
-	until(t, "撮影の失敗", func() bool { return d.win.IsVisible() })
-	if d.problem.Peek() == "" {
-		t.Error("失敗を伝えない")
+	until(t, "失敗の知らせ", func() bool { return len(apptest.Dialogs()) == 2 })
+	if d.win.IsVisible() {
+		t.Error("見せる結果がないのにウィンドウを出した")
 	}
 
 	result = nil
 	mygo.RunOnMain(func() { d.capture(captureDisplay) })
 	until(t, "解析", func() bool { return d.shot.Peek() != nil && d.shot.Peek().layers != nil })
-	if d.problem.Peek() != "" || !d.win.IsVisible() {
+	if !d.win.IsVisible() {
 		t.Error("撮った画面を見せない")
 	}
 
@@ -240,21 +243,42 @@ func snapshotSaved(t *testing.T, saved *image.RGBA) {
 	}
 }
 
-func Test失敗の知らせは次の操作で消える(t *testing.T) {
+func TestEscで囲みを消しもう一度で閉じる(t *testing.T) {
 	a := testApp()
+	hidden := false
+	a.hide = func() { hidden = true }
 	tt := ui.NewTester(a.body, 1080, 760)
-	a.load(screen())
+	a.load(screen(), 1)
+	a.goal.Set(&gaze.Area{Left: 0.1, Top: 0.1, Right: 0.3, Bottom: 0.3})
 	tt.Frame()
-	a.problem.Set("保存できませんでした")
-	tt.Frame()
-	if !tt.HasText("保存できませんでした") {
-		t.Fatal("失敗を伝えない")
+	tt.Key(0, ui.KeyEscape)
+	if a.goal.Peek() != nil || hidden {
+		t.Error("囲みだけを消さない")
 	}
-	if err := tt.Click(views[viewSalience].name); err != nil {
-		t.Fatal(err)
+	tt.Key(0, ui.KeyEscape)
+	if !hidden {
+		t.Error("閉じない")
 	}
-	if tt.HasText("保存できませんでした") {
-		t.Error("失敗の知らせが残る")
+}
+
+func Testウィンドウは画像に合わせ画面からはみ出さない(t *testing.T) {
+	screen := mygo.Rectangle{X: 100, Y: 30, Width: 1600, Height: 1000}
+	for _, c := range []struct {
+		picture       image.Point
+		width, height int
+	}{
+		{image.Pt(900, 500), 900 + 2*stageMargin, 500 + barHeight + captionHeight},
+		{image.Pt(50, 20), minWidth, minHeight},
+	} {
+		got := windowBounds(c.picture, 0, screen)
+		if got.Width != c.width || got.Height != c.height {
+			t.Errorf("%v: %v", c.picture, got)
+		}
+	}
+	for _, picture := range []image.Point{{X: 1600, Y: 1000}, {X: 300, Y: 5000}, {X: 9000, Y: 100}} {
+		if got := windowBounds(picture, guideWidth, screen); got.X < 100 || got.Y < 30 || got.Width > 1360 || got.Height > 850 {
+			t.Errorf("%v がはみ出す: %v", picture, got)
+		}
 	}
 }
 

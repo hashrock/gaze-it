@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"image"
-	"log"
 	"math"
 
 	"github.com/hashrock/gaze-it/cli/gaze"
@@ -17,10 +16,17 @@ const (
 	viewSalience
 )
 
-var views = [2]struct{ name, use string }{
-	viewAttention: {"最初に目が行く場所", "初めて開いた人に、何の画面かが伝わるかを見ます。"},
-	viewSalience:  {"まわりから浮いている場所", "浮かせるのは、押してほしいものだけにします。"},
+var viewNames = [2]string{
+	viewAttention: "最初に目が行く場所",
+	viewSalience:  "まわりから浮いている場所",
 }
+
+const (
+	barHeight     = 48
+	captionHeight = 40
+	stageMargin   = 12
+	guideWidth    = 300
+)
 
 // app は画面に出す状態。シグナルは主スレッドだけで変える。
 type app struct {
@@ -28,10 +34,7 @@ type app struct {
 	view *ui.Signal[int]
 	// goal は囲んだ場所、drawing は囲んでいる途中の場所
 	goal, drawing *ui.Signal[*gaze.Area]
-	problem       *ui.Signal[string]
 	guideOpen     *ui.Signal[bool]
-	aboutOpen     *ui.Signal[bool]
-	dropping      *ui.Signal[bool]
 
 	// ここから下は、テストで差し替える
 	background func(work func())
@@ -42,6 +45,8 @@ type app struct {
 	paste      func()
 	save       func()
 	hide       func()
+	// resize は、中身に合わせてウィンドウの大きさを直す
+	resize func()
 }
 
 func newApp() *app {
@@ -50,17 +55,18 @@ func newApp() *app {
 		view:      ui.NewSignal(viewAttention),
 		goal:      ui.NewSignal[*gaze.Area](nil),
 		drawing:   ui.NewSignal[*gaze.Area](nil),
-		problem:   ui.NewSignal(""),
 		guideOpen: ui.NewSignal(false),
-		aboutOpen: ui.NewSignal(false),
-		dropping:  ui.NewSignal(false),
 	}
 }
 
-// load は、画像をすぐに見せ、解析が終わったら色分けを重ねる。
-func (a *app) load(picture *image.RGBA) {
-	loaded := &shot{picture: picture, bitmap: ui.NewBitmap(picture)}
-	a.problem.Set("")
+// load は、画像をすぐに見せ、解析が終わったら色分けを重ねる。scale は、1 ポイントあたりの画素の数。
+func (a *app) load(picture *image.RGBA, scale float64) {
+	size := picture.Rect.Size()
+	loaded := &shot{
+		picture: picture,
+		size:    image.Pt(int(float64(size.X)/scale), int(float64(size.Y)/scale)),
+		bitmap:  ui.NewBitmap(picture),
+	}
 	a.goal.Set(nil)
 	a.drawing.Set(nil)
 	a.shot.Set(loaded)
@@ -68,16 +74,12 @@ func (a *app) load(picture *image.RGBA) {
 		found := analyze(picture)
 		a.onMain(func() {
 			if a.shot.Peek() == loaded {
-				a.shot.Set(&shot{loaded.picture, loaded.bitmap, found})
+				finished := *loaded
+				finished.layers = found
+				a.shot.Set(&finished)
 			}
 		})
 	})
-}
-
-// fail は、画面には言葉だけを出し、原因はログに残す。
-func (a *app) fail(message string, err error) {
-	log.Println(message+":", err)
-	a.problem.Set(message)
 }
 
 var (
@@ -91,109 +93,81 @@ func (a *app) body() {
 	ui.Shortcut(ui.Cmd, ui.KeyV, a.paste)
 	ui.Shortcut(ui.Cmd, ui.KeyS, a.save)
 	ui.Shortcut(ui.Cmd, ui.KeyW, a.hide)
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if a.goal.Peek() != nil {
+			a.goal.Set(nil)
+		} else {
+			a.hide()
+		}
+	})
 
-	// 失敗の知らせは、次の操作をしたら消す
-	clear := func() { a.problem.Set("") }
-	ui.Watch(a.view.Get, func(_, _ int) { clear() })
-	ui.Watch(a.goal.Get, func(_, _ *gaze.Area) { clear() })
-
-	hasShot := func() bool { return a.shot.Get() != nil }
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).
 		OnFileDrop(func(files []string) { a.openFile(files[0]) }).
-		OnFileDragOver(a.dropping.Set).
-		DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if a.dropping.Peek() {
-				p.Border(ui.Rect{X: r.X + 6, Y: r.Y + 6, W: r.W - 12, H: r.H - 12}, blue, 2, 6)
-			}
-		}).
 		Children(func() {
-			ui.Show(hasShot, a.toolbar)
-			ui.Row().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Width(s.Fill), s.Align(s.Stretch)).Children(func() {
-				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(16), s.Gap(12), s.Align(s.Center)).Children(func() {
-					ui.Show(hasShot, func() {
-						(&stage{app: a}).view()
-						a.status()
-					}, a.welcome)
+			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+				a.bar()
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Width(s.Fill), s.Padding(0, stageMargin)).
+					Children((&stage{app: a}).view)
+				ui.Row().Style(s.Width(s.Fill), s.Height(captionHeight), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Text(a.caption).Style(muted)
 				})
-				ui.Show(a.guideOpen, a.guide)
 			})
+			ui.Show(a.guideOpen, a.guide)
 		})
 }
 
-func (a *app) toolbar() {
-	ui.Column().Style(s.Width(s.Fill), s.Padding(12, 16), s.Gap(8), s.Background(s.Palette.Surface)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Segmented(a.view, views[viewAttention].name, views[viewSalience].name).Label("見え方")
-			ui.Spacer()
-			ui.Button("撮り直す").OnClick(func() { a.capture(captureArea) })
-			ui.Button("画像を開く…").OnClick(a.open)
-			ui.Button("画像を保存…").Disabled(func() bool { return a.shot.Get().layers == nil }).OnClick(a.save)
-			about := ui.Button("?").Label("どのくらい当たる?").OnClick(func() { a.aboutOpen.Set(!a.aboutOpen.Peek()) })
-			ui.Popover(about, a.aboutOpen, aboutPanel)
-		})
-		ui.Text(func() string { return views[a.view.Get()].use }).Style(muted)
-	})
-	ui.Divider()
-}
-
-func (a *app) welcome() {
-	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(14)).Children(func() {
-		ui.Text("見つけてほしいものは、すぐ目に入る?").Style(s.FontSize(20), bold)
-		ui.Text("画面を撮るか、画像をドロップ、または貼り付け。画像は外に送りません。").Style(muted)
-		ui.Row().Style(s.Gap(8)).Children(func() {
-			ui.PrimaryButton("範囲を撮る").OnClick(func() { a.capture(captureArea) })
-			ui.Button("ウィンドウを撮る").OnClick(func() { a.capture(captureWindow) })
-			ui.Button("画面全体を撮る").OnClick(func() { a.capture(captureDisplay) })
-			ui.Button("画像を開く…").OnClick(a.open)
-		})
-		ui.Show(func() bool { return a.problem.Get() != "" }, func() {
-			ui.Text(a.problem).Style(s.TextColor(s.Palette.Danger))
+// bar は、タイトルバーを兼ねる。
+func (a *app) bar() {
+	controls := ui.Current().TitleBar()
+	ui.Row().DragWindow().Style(s.Dynamic(func() s.Attr {
+		return s.Of(s.Width(s.Fill), s.Height(barHeight), s.Shrink(0), s.Gap(6), s.Align(s.Center),
+			s.Padding(0, stageMargin, 0, controls.Get().Left+stageMargin))
+	})).Children(func() {
+		ui.Segmented(a.view, viewNames[:]...).Label("見え方")
+		ui.Spacer()
+		ui.Button("撮る").OnClick(func() { a.capture(captureArea) })
+		ui.Button("…").Label("その他").Menu(func(m *ui.Menu) {
+			current := a.shot.Peek()
+			m.Item("画像を保存…").Shortcut(ui.Cmd, ui.KeyS).Disabled(current == nil || current.layers == nil).OnClick(a.save)
+			m.Item("画像を開く…").Shortcut(ui.Cmd, ui.KeyO).OnClick(a.open)
+			m.Separator()
+			m.Item("読み方と直し方").Checked(a.guideOpen.Peek()).OnClick(a.toggleGuide)
 		})
 	})
 }
 
-// status は、いま見ているものの読み方。
-func (a *app) status() {
-	ui.Row().Style(s.MinHeight(32), s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-		ui.Dynamic(func() {
-			current := a.shot.Get()
-			switch problem := a.problem.Get(); {
-			case problem != "":
-				ui.Text(problem).Style(s.TextColor(s.Palette.Danger))
-			case current == nil:
-			case current.layers == nil:
-				ui.Spinner().Label("解析中")
-				ui.Text("解析中…")
-			case a.view.Get() == viewSalience:
-				ui.Text("押してほしいものより、飾りや広告のほうが浮いていませんか?")
-			default:
-				goal := a.goal.Get()
-				if goal == nil {
-					ui.Text("人が見そうな順の一例です。見つけてほしいもの(「保存」ボタンやリストなど)を、ドラッグで囲んでください。")
-					return
-				}
-				found, ok := gaze.GoalOutlook(current.layers.views[viewAttention].plane, *goal)
-				ui.Text(describeGoal(found, ok))
-				ui.Button("囲みを消す").OnClick(func() { a.goal.Set(nil) })
-				if ok {
-					ui.Button("順位を変えるには").OnClick(func() { a.guideOpen.Set(!a.guideOpen.Peek()) })
-				}
-			}
-		})
-	})
+func (a *app) toggleGuide() {
+	a.guideOpen.Set(!a.guideOpen.Peek())
+	a.resize()
+}
+
+// caption は、いま見ているものの読み方を 1 行で言う。
+func (a *app) caption() string {
+	current, view, goal := a.shot.Get(), a.view.Get(), a.goal.Get()
+	switch {
+	case current == nil:
+		return ""
+	case current.layers == nil:
+		return "解析中…"
+	case view == viewSalience:
+		return "押してほしいものだけが浮いていますか?"
+	case goal == nil:
+		return "見つけてほしいものを、ドラッグで囲む"
+	}
+	return describeGoal(gaze.GoalOutlook(current.layers.views[viewAttention].plane, *goal))
 }
 
 func describeGoal(found gaze.Outlook, ok bool) string {
 	if !ok {
-		return "囲んだ場所に文字が見当たらないので、推定できません。"
+		return "文字が見当たらないので、推定できません"
 	}
 	people := "10% 未満"
 	if found.SeenWithin3s >= 0.1 {
 		people = fmt.Sprintf("約 %.0f%%", math.Round(found.SeenWithin3s*10)*10)
 	}
-	text := "3 秒以内に見る人は、" + people + "です。"
+	text := "3 秒以内に見る人は " + people
 	if len(found.Ahead) > 0 {
-		text += "丸の場所のほうが、先に目に入りそうです。"
+		text += "。丸の場所が先に目に入りそう"
 	}
 	return text
 }

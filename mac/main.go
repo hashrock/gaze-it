@@ -17,10 +17,13 @@ import (
 )
 
 const (
-	captureShortcut = "Alt+Cmd+G"
 	// hideDelay は、隠した自分のウィンドウが画面から消えるまで待つ時間
 	hideDelay         = 250 * time.Millisecond
 	privacySettingURL = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+
+	minWidth, minHeight = 580, 320
+	// largestShare は、ウィンドウが画面に占めてよい割合
+	largestShare = 0.85
 )
 
 //go:embed resources/tray.png
@@ -50,20 +53,20 @@ func newDesktop() *desktop {
 	d.app.paste = d.paste
 	d.app.save = d.save
 	d.app.hide = func() { d.win.Hide() }
+	d.app.resize = d.resize
 	return d
 }
 
 func (d *desktop) ready() {
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 	d.win = mygo.NewWindow(mygo.WindowOptions{
-		Title:     "gaze-it",
-		Width:     1080,
-		Height:    760,
-		MinWidth:  760,
-		MinHeight: 480,
-		StateKey:  "main",
-		Hidden:    true,
-		Content:   ui.View(d.body),
+		Title:          "gaze-it",
+		MinWidth:       minWidth,
+		MinHeight:      minHeight,
+		TitleBarStyle:  mygo.TitleBarHiddenInset,
+		TitleBarHeight: barHeight,
+		Hidden:         true,
+		Content:        ui.View(d.body),
 	})
 	d.win.OnClose(func(e *mygo.CloseEvent) {
 		if !e.Quitting {
@@ -71,34 +74,91 @@ func (d *desktop) ready() {
 			d.win.Hide()
 		}
 	})
-	mygo.App.OnActivate(func(bool) { d.show() })
+	mygo.App.OnActivate(func(bool) { d.showOrCapture() })
 
-	item := func(label, keys string, run func()) *mygo.MenuItem {
-		return &mygo.MenuItem{Label: label, Accelerator: keys, Click: func(*mygo.MenuItem, *mygo.Window) { run() }}
-	}
 	var err error
 	d.tray, err = mygo.NewTray(mygo.TrayOptions{
 		ID:             "gaze-it",
 		Icon:           trayIcon,
 		IconIsTemplate: true,
-		ToolTip:        "gaze-it",
-		Menu: mygo.NewMenu([]*mygo.MenuItem{
-			item("範囲を撮る", captureShortcut, func() { d.capture(captureArea) }),
-			item("ウィンドウを撮る", "", func() { d.capture(captureWindow) }),
-			item("画面全体を撮る", "", func() { d.capture(captureDisplay) }),
-			mygo.Separator(),
-			item("画像を開く…", "", d.open),
-			item("ウィンドウを表示", "", d.show),
-			mygo.Separator(),
-			{Role: mygo.RoleQuit, Label: "gaze-it を終了"},
-		}),
+		ToolTip:        "クリックで撮る。右クリックでメニュー",
 	})
 	if err != nil {
 		log.Fatal("メニューバーに置けません: ", err)
 	}
-	if err := mygo.GlobalShortcut.Register(captureShortcut, func() { d.capture(captureArea) }); err != nil {
-		log.Println("ショートカットを登録できません:", err)
+	d.tray.SetAccessibilityLabel("gaze-it: 範囲を撮る")
+	d.tray.OnClick(func() { d.capture(captureArea) })
+	menu := d.menu()
+	d.tray.OnRightClick(func() {
+		// メニューを付けたままだと、左クリックでも開いてしまう
+		d.tray.SetMenu(menu)
+		defer d.tray.SetMenu(nil)
+		d.tray.PopUpMenu()
+	})
+}
+
+func (d *desktop) menu() *mygo.Menu {
+	item := func(label string, run func()) *mygo.MenuItem {
+		return &mygo.MenuItem{Label: label, Click: func(*mygo.MenuItem, *mygo.Window) { run() }}
 	}
+	return mygo.NewMenu([]*mygo.MenuItem{
+		item("範囲を撮る", func() { d.capture(captureArea) }),
+		item("ウィンドウを撮る", func() { d.capture(captureWindow) }),
+		item("画面全体を撮る", func() { d.capture(captureDisplay) }),
+		mygo.Separator(),
+		item("画像を開く…", d.open),
+		item("前の結果を表示", d.showOrCapture),
+		mygo.Separator(),
+		{Role: mygo.RoleQuit, Label: "gaze-it を終了"},
+	})
+}
+
+// showOrCapture は、見せる結果がまだなければ撮る。
+func (d *desktop) showOrCapture() {
+	if d.shot.Peek() == nil {
+		d.capture(captureArea)
+	} else {
+		d.show()
+	}
+}
+
+// resize は、画像を等倍で収める大きさにして、ポインターのある画面の中央に置く。
+func (d *desktop) resize() {
+	current := d.shot.Peek()
+	if current == nil {
+		return
+	}
+	side := 0
+	if d.guideOpen.Peek() {
+		side = guideWidth
+	}
+	d.win.SetBounds(windowBounds(current.size, side, mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint()).WorkArea))
+}
+
+func windowBounds(picture image.Point, side int, screen mygo.Rectangle) mygo.Rectangle {
+	aroundX, aroundY := 2*stageMargin+side, barHeight+captionHeight
+	scale := min(1,
+		(float64(screen.Width)*largestShare-float64(aroundX))/float64(picture.X),
+		(float64(screen.Height)*largestShare-float64(aroundY))/float64(picture.Y))
+	width := max(minWidth+side, int(float64(picture.X)*scale)+aroundX)
+	height := max(minHeight, int(float64(picture.Y)*scale)+aroundY)
+	return mygo.Rectangle{
+		X: screen.X + (screen.Width-width)/2, Y: screen.Y + (screen.Height-height)/2,
+		Width: width, Height: height,
+	}
+}
+
+// present は、新しい画像を見せる。
+func (d *desktop) present(picture *image.RGBA, scale float64) {
+	d.load(picture, scale)
+	d.resize()
+	d.show()
+}
+
+// fail は、画面には言葉だけを出し、原因はログに残す。
+func (d *desktop) fail(message string, err error) {
+	log.Println(message+":", err)
+	d.background(func() { mygo.Dialog.Error(message, "") })
 }
 
 func (d *desktop) show() {
@@ -117,6 +177,7 @@ func (d *desktop) capture(kind captureKind) {
 	}
 	d.capturing = true
 	wasVisible := d.win.IsVisible()
+	scale := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint()).ScaleFactor
 	d.win.Hide()
 	d.background(func() {
 		if wasVisible {
@@ -125,18 +186,16 @@ func (d *desktop) capture(kind captureKind) {
 		picture, err := d.take(kind)
 		d.onMain(func() {
 			d.capturing = false
-			switch {
-			case errors.Is(err, errCanceled):
-				if wasVisible {
-					d.show()
-				}
+			if err == nil {
+				d.present(picture, scale)
 				return
-			case err != nil:
-				d.fail("画面を撮れませんでした", err)
-			default:
-				d.load(picture)
 			}
-			d.show()
+			if wasVisible {
+				d.show()
+			}
+			if !errors.Is(err, errCanceled) {
+				d.fail("画面を撮れませんでした", err)
+			}
 		})
 	})
 }
@@ -185,10 +244,9 @@ func (d *desktop) paste() {
 func (d *desktop) accept(picture *image.RGBA, err error) {
 	if err != nil {
 		d.fail("画像として読み込めませんでした", err)
-	} else {
-		d.load(picture)
+		return
 	}
-	d.show()
+	d.present(picture, 1)
 }
 
 // save は、元の画像と同じ大きさで、色分けと、囲んだときの印を重ねる。巡る順は一例なので入れない。
@@ -200,7 +258,7 @@ func (d *desktop) save() {
 	d.background(func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Parent:      d.win,
-			DefaultPath: "gaze-it-" + views[view].name + ".png",
+			DefaultPath: "gaze-it-" + viewNames[view] + ".png",
 			Filters:     []mygo.FileFilter{{Name: "PNG", Extensions: []string{"png"}}},
 		})
 		if err == nil && path == "" {
@@ -209,13 +267,9 @@ func (d *desktop) save() {
 		if err == nil {
 			err = gaze.WritePNG(path, marked(current, view, goal))
 		}
-		d.onMain(func() {
-			if err != nil {
-				d.fail("画像を保存できませんでした", err)
-			} else {
-				d.problem.Set("")
-			}
-		})
+		if err != nil {
+			d.fail("画像を保存できませんでした", err)
+		}
 	})
 }
 

@@ -91,11 +91,11 @@ var tips = []tip{
 
 // guide は、画面の丸を見ながら読めるように、画像の横に出す。
 func (a *app) guide() {
-	ui.ScrollView().Style(s.Width(320), s.Shrink(0), s.Background(s.Palette.Surface)).Children(func() {
+	ui.ScrollView().Style(s.Width(guideWidth), s.Shrink(0), s.Background(s.Palette.Surface)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(20)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 				ui.Text("見られる順位を変えるには").Style(bold, s.Grow(1))
-				ui.Button("閉じる").OnClick(func() { a.guideOpen.Set(false) })
+				ui.Button("閉じる").OnClick(a.toggleGuide)
 			})
 			ui.Text("青が見つけてほしいものです。先に見られては困るものには、逆のことをします。").Style(muted)
 			for _, t := range tips {
@@ -108,15 +108,37 @@ func (a *app) guide() {
 					})
 					ui.Text(t.finding)
 					ui.Text(t.reflectedIn).Style(small, muted)
-					ui.Row().Style(s.Gap(10)).Children(func() {
-						for _, from := range t.sources {
-							ui.Link(from.label, from.url).Style(small)
-						}
-					})
+					links(t.sources)
 				})
 			}
-			ui.Text("論文で見られた傾向です。変えたら、もう一度撮って比べてください。").Style(small, muted)
+			ui.Divider()
+			accuracy()
 		})
+	})
+}
+
+func links(sources []source) {
+	ui.Row().Style(s.Gap(10)).Children(func() {
+		for _, from := range sources {
+			ui.Link(from.label, from.url).Style(small)
+		}
+	})
+}
+
+// accuracy の文章は web/src/About.tsx と同じ。
+func accuracy() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Text("どのくらい当たる?").Style(bold)
+		ui.Text("「3 秒以内に見る人」は、平均するとよく合いますが、画面によって 20% ほどずれます。小さいものほど低く出ます。")
+		ui.Text("丸の場所がゴールより先に見られていたのは、5 回に 4 回でした。")
+		ui.Text("目的なしに画面を眺めた人の記録に合わせました。何かを探す人の記録でも、値が高い場所ほど早く見られ、まわりから浮いているものほど早く見つかっていました。").Style(muted)
+		for _, from := range []source{
+			{"UEyes (2023)", "https://doi.org/10.1145/3544548.3581096"},
+			{"VSGUI10K (2025)", "https://osf.io/hmg9b/"},
+			{"Itti et al. (1998)", "https://doi.org/10.1109/34.730558"},
+		} {
+			ui.Link(from.label, from.url).Style(small)
+		}
 	})
 }
 
@@ -154,22 +176,4 @@ func (k sketch) view() {
 				p.FillPath(hills.Close(), white.Alpha(0.8))
 			}
 		})
-}
-
-// aboutPanel の文章は web/src/About.tsx と同じ。
-func aboutPanel(panel ui.Element) {
-	panel.Style(s.Width(320), s.Padding(16), s.Gap(10))
-	ui.Text("どのくらい当たる?").Style(bold)
-	ui.Text("「3 秒以内に見る人」は、平均するとよく合いますが、画面によって 20% ほどずれます。小さいものほど低く出ます。")
-	ui.Text("丸の場所がゴールより先に見られていたのは、5 回に 4 回でした。")
-	ui.Text("目的なしに画面を眺めた人の記録に合わせました。何かを探す人の記録でも、値が高い場所ほど早く見られ、まわりから浮いているものほど早く見つかっていました。").Style(muted)
-	ui.Row().Style(s.Gap(10)).Children(func() {
-		for _, from := range []source{
-			{"UEyes (2023)", "https://doi.org/10.1145/3544548.3581096"},
-			{"VSGUI10K (2025)", "https://osf.io/hmg9b/"},
-			{"Itti et al. (1998)", "https://doi.org/10.1109/34.730558"},
-		} {
-			ui.Link(from.label, from.url).Style(small)
-		}
-	})
 }
