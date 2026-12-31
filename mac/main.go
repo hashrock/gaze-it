@@ -81,20 +81,13 @@ func (d *desktop) ready() {
 		ID:             "gaze-it",
 		Icon:           trayIcon,
 		IconIsTemplate: true,
-		ToolTip:        "クリックで撮る。右クリックでメニュー",
+		ToolTip:        "gaze-it",
+		Menu:           d.menu(),
 	})
 	if err != nil {
 		log.Fatal("メニューバーに置けません: ", err)
 	}
-	d.tray.SetAccessibilityLabel("gaze-it: 範囲を撮る")
-	d.tray.OnClick(func() { d.capture(captureArea) })
-	menu := d.menu()
-	d.tray.OnRightClick(func() {
-		// メニューを付けたままだと、左クリックでも開いてしまう
-		d.tray.SetMenu(menu)
-		defer d.tray.SetMenu(nil)
-		d.tray.PopUpMenu()
-	})
+	d.tray.SetAccessibilityLabel("gaze-it")
 }
 
 func (d *desktop) menu() *mygo.Menu {
